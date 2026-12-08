@@ -1,0 +1,269 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import './greeter.css';
+
+const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
+const fmt = (p) => (p && p.length > 3 ? p.slice(0, 3) + ' ' + p.slice(3) : p || '');
+const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car' };
+
+function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } }
+function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
+
+function price(info, pkgName) {
+  const pkg = info.packages.find((p) => p.name === pkgName) || info.packages[0];
+  if (!pkg) return { due: 0, note: '' };
+  if (info.status === 'member') {
+    const cov = info.packages.find((p) => p.name === info.membership?.covers);
+    const credit = Math.min(pkg.price, cov ? cov.price : pkg.price);
+    const due = pkg.price - credit;
+    return { due, note: due > 0 ? `Upgrade from ${info.membership.covers}` : 'Member wash' };
+  }
+  if (info.punches >= 10) return { due: 0, note: '11th wash free' };
+  return { due: pkg.price, note: info.status === 'pastdue' ? 'Past due: regular price' : `Punch ${info.punches + 1} of 10` };
+}
+
+export default function Greeter() {
+  const [plate, setPlate] = useState('');
+  const [info, setInfo] = useState(null);
+  const [pkg, setPkg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [toast, setToast] = useState('');
+  const [tickets, setTickets] = useState([]);
+  const [live, setLive] = useState(null);
+  const [needPin, setNeedPin] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [join, setJoin] = useState(null); // { step, planId, url, qr, done }
+  const inputRef = useRef(null);
+  const toastTimer = useRef(null);
+
+  const api = useCallback(async (path, opts = {}) => {
+    const res = await fetch(path, {
+      ...opts,
+      headers: { 'Content-Type': 'application/json', 'x-staff-pin': getPin(), ...(opts.headers || {}) },
+    });
+    if (res.status === 401) { setNeedPin(true); throw new Error('Enter the staff PIN'); }
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    return data;
+  }, []);
+
+  const say = (m) => {
+    setToast(m);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 4000);
+  };
+
+  const loadTickets = useCallback(async () => {
+    try { const d = await api('/api/tickets'); setTickets(d.tickets); setLive(d.live); } catch {}
+  }, [api]);
+
+  useEffect(() => {
+    loadTickets();
+    const t = setInterval(loadTickets, 15000);
+    return () => clearInterval(t);
+  }, [loadTickets]);
+
+  async function lookup(p = plate) {
+    const q = norm(p);
+    if (q.length < 2) return;
+    setBusy(true); setErr('');
+    try {
+      const d = await api(`/api/lookup?plate=${q}`);
+      setInfo(d);
+      const cov = d.status === 'member' ? d.membership?.covers : null;
+      setPkg(cov || d.packages[0]?.name || '');
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+
+  async function startTicket() {
+    setBusy(true); setErr('');
+    try {
+      const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg }) });
+      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Slip printing.' : 'Not printed: ' + (d.printError || '')}`);
+      clear();
+      loadTickets();
+    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+
+  function clear() {
+    setInfo(null); setPlate(''); setErr(''); setJoin(null);
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }
+
+  async function showQR(planId) {
+    const url = `${window.location.origin}/join?plate=${info.plate}&plan=${encodeURIComponent(planId)}`;
+    const qr = await QRCode.toDataURL(url, { width: 480, margin: 1, color: { dark: '#0c2236', light: '#ffffff' } });
+    setJoin({ step: 'qr', planId, url, qr });
+  }
+
+  // While the QR is up, watch for the sign-up to land
+  useEffect(() => {
+    if (join?.step !== 'qr' || !info) return;
+    const t = setInterval(async () => {
+      try {
+        const d = await api(`/api/lookup?plate=${info.plate}`);
+        if (d.status === 'member') {
+          setInfo(d);
+          setPkg(d.membership?.covers || d.packages[0]?.name);
+          setJoin((j) => ({ ...j, step: 'done', planName: d.membership?.planName }));
+        }
+      } catch {}
+    }, 3000);
+    return () => clearInterval(t);
+  }, [join?.step, info, api]);
+
+  const pr = info ? price(info, pkg) : null;
+
+  return (
+    <>
+      <div className="bar">
+        <div className="brand cond"><i />WashPass</div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
+          {live === true && <span className="tag">Live on Clover</span>}
+          <a href="/setup" style={{ color: '#b9cadb', fontSize: 14 }}>Setup</a>
+        </div>
+      </div>
+
+      <div className="g-main">
+        <section className="card">
+          <p className="lbl">License plate</p>
+          <form onSubmit={(e) => { e.preventDefault(); lookup(); }}>
+            <div className="platebox">
+              <input
+                ref={inputRef} className="platein" value={plate} autoFocus
+                onChange={(e) => setPlate(e.target.value.toUpperCase())}
+                placeholder="ABC 123" aria-label="License plate" autoComplete="off" autoCapitalize="characters" spellCheck="false" maxLength={9}
+              />
+            </div>
+            <div className="row2">
+              <button className="go" type="submit" disabled={busy || norm(plate).length < 2}>Look up</button>
+              <button className="ghost" type="button" onClick={clear}>Clear</button>
+            </div>
+          </form>
+          {live === false && (
+            <p className="lbl" style={{ marginTop: 14 }}>Sample plates: K42LMP (member), N19TRV (past due), Y77BKD (free wash due), or any new plate.</p>
+          )}
+          {err && <div className="err">{err}</div>}
+        </section>
+
+        <section className="card" aria-live="polite">
+          {!info ? (
+            <div className="empty"><div><div className="cond" style={{ fontSize: 28, color: 'var(--ink)' }}>Ready for the next car</div>Type a plate to check it in.</div></div>
+          ) : (
+            <>
+              <div className="head">
+                <div className="bigplate cond">{fmt(info.plate)}</div>
+                <span className={`badge ${info.status}`}>{LABEL[info.status]}</span>
+              </div>
+              {info.status === 'member' && (
+                <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName} · covers {info.membership.covers}</p>
+              )}
+              {info.status === 'pastdue' && (
+                <>
+                  <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName}</p>
+                  <div className="alert"><b>No membership payment in the last 35 days.</b> Ring a regular wash, or have them sign up again with a new card.</div>
+                </>
+              )}
+              {(info.status === 'regular' || info.status === 'new') && (
+                <>
+                  <p className="who">{info.status === 'new' ? 'First visit. Clover saves this plate as a customer on the first ticket.' : (info.customer?.name || 'Regular customer')}</p>
+                  <p className="lbl">Loyalty: {Math.min(info.punches, 10)} of 10 paid washes{info.punches >= 10 ? ', this one is free' : ''}</p>
+                  <div className="punch">
+                    {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : ''} />)}
+                    <span className="free" title="11th wash free" />
+                  </div>
+                </>
+              )}
+              <p className="lbl" style={{ marginTop: 12 }}>Wash package</p>
+              <div className="pk">
+                {info.packages.map((p) => (
+                  <button key={p.name} type="button" aria-pressed={p.name === pkg} onClick={() => setPkg(p.name)}>
+                    <span className="cond" style={{ fontSize: 23 }}>{p.name}</span><small>{money(p.price)}</small>
+                  </button>
+                ))}
+              </div>
+              <div className="total"><span>{pr.note}</span><b className="cond">{money(pr.due)}</b></div>
+              <div className="acts">
+                <button className="go" type="button" disabled={busy} onClick={startTicket}>Start ticket</button>
+                {info.status !== 'member' && (
+                  <button className={info.status === 'pastdue' ? 'warnbtn' : 'ghost'} type="button" onClick={() => setJoin({ step: 'plan' })}>
+                    {info.status === 'pastdue' ? 'Re-join' : 'Join'}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+
+        <section className="card" style={{ gridColumn: '1 / -1' }}>
+          <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today&apos;s tickets in Clover</h2>
+          <div className="list">
+            {tickets.length === 0 && <p className="lbl">No tickets yet today.</p>}
+            {tickets.map((t) => (
+              <div className="trow" key={t.id}>
+                <span className="p">{fmt(t.plate)}</span>
+                <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                <span>{t.paid ? 'Paid' : 'Open'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      {join && info && (
+        <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setJoin(null)}>
+          <div className="sheet">
+            {join.step === 'plan' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 28, margin: '0 0 4px' }}>Join for {fmt(info.plate)}</h3>
+                <p className="lbl">Pick the plan. The customer pays on their own phone.</p>
+                <div className="plans">
+                  {info.plans.length === 0 && <div className="err">No membership plans found in Clover. Create one under Recurring Payments.</div>}
+                  {info.plans.map((p) => (
+                    <button key={p.id} type="button" onClick={() => showQR(p.id)}>
+                      <span>{p.name}</span><b>{money(p.amount)}/mo</b>
+                    </button>
+                  ))}
+                </div>
+                <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Cancel</button>
+              </>
+            )}
+            {join.step === 'qr' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 28, margin: 0 }}>Scan to join</h3>
+                <p className="lbl">Camera app on their phone. Card goes straight to Clover.</p>
+                <img className="qr" src={join.qr} alt="Sign-up QR code" />
+                <p className="linkbox">{join.url}</p>
+                <p className="lbl">Waiting for payment… this screen updates on its own.</p>
+                <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Close</button>
+              </>
+            )}
+            {join.step === 'done' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 30, margin: '0 0 6px', color: 'var(--ok)' }}>They&apos;re in</h3>
+                <p>{fmt(info.plate)} is now on {join.planName}. Today&apos;s wash is covered.</p>
+                <button className="go" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Back to ticket</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {needPin && (
+        <div className="modal" role="dialog" aria-modal="true">
+          <form className="sheet" onSubmit={(e) => { e.preventDefault(); setPinStore(pinInput); setNeedPin(false); loadTickets(); }}>
+            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Staff PIN</h3>
+            <input className="field" type="password" inputMode="numeric" value={pinInput} onChange={(e) => setPinInput(e.target.value)} autoFocus aria-label="Staff PIN" />
+            <button className="go" type="submit" style={{ width: '100%', marginTop: 12 }}>Unlock</button>
+          </form>
+        </div>
+      )}
+
+      {toast && <div className="toast" role="status">{toast}</div>}
+    </>
+  );
+}

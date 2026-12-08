@@ -1,0 +1,19 @@
+.j-wrap { max-width: 480px; margin: 0 auto; padding: 16px 14px 40px; }
+.j-top { background: var(--navy); color: #fff; font-size: 22px; font-weight: 700; border-radius: 16px 16px 0 0; padding: 14px 18px; }
+.j-wrap form.card { border-radius: 0 0 18px 18px; }
+.j-plate { font-size: 44px; font-weight: 700; line-height: 1; margin: 0 0 14px; letter-spacing: .05em; }
+.j-plans { display: grid; gap: 8px; margin-bottom: 16px; }
+.j-plans button { display: flex; justify-content: space-between; align-items: center; background: var(--plate); border: 2px solid transparent; }
+.j-plans button[aria-pressed='true'] { border-color: var(--ink); background: #e9f6c8; }
+.j-card { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.j-f { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 0; background: #fff; }
+.j-f span { font-size: 12px; color: var(--mute); font-weight: 600; }
+.j-f.card-number { grid-column: 1 / -1; }
+.j-frame { height: 34px; }
+.j-frame iframe { width: 100% !important; height: 34px !important; border: 0; }
+.j-demo { background: var(--plate); border: 1px dashed var(--line); border-radius: 12px; padding: 14px; color: var(--mute); }
+.j-consent { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 6px; font-size: 14px; color: var(--mute); }
+.j-consent input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.j-done { text-align: center; }
+.j-done h1 { font-size: 40px; margin: 6px 0; }
+.check { width: 64px; height: 64px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 36px; display: grid; place-items: center; margin: 8px auto 0; }

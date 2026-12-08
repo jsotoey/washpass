@@ -1,0 +1,31 @@
+import * as clover from '../../../lib/clover';
+import * as demo from '../../../lib/demo';
+import { ok, fail, staffOnly } from '../../../lib/api';
+
+export const dynamic = 'force-dynamic';
+
+// Today's WashPass tickets
+export async function GET(req) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  try {
+    return ok({ tickets: clover.isLive() ? await clover.recentTickets() : demo.recentTickets(), live: clover.isLive() });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// Open a ticket in Clover and print the slip
+export async function POST(req) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  try {
+    const body = await req.json();
+    const plate = clover.normPlate(body.plate);
+    if (plate.length < 2) return ok({ error: 'Enter a plate' });
+    const args = { plate, packageName: body.packageName };
+    return ok(clover.isLive() ? await clover.createTicket(args) : demo.createTicket(args));
+  } catch (e) {
+    return fail(e);
+  }
+}
