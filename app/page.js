@@ -6,6 +6,7 @@ import { HOME_STATE, STATES, maxLen, cleanPlate, plateKey, showPlate } from '../
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
+const clock = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car' };
 
@@ -15,7 +16,7 @@ function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
 function price(info, pkgName) {
   const pkg = info.packages.find((p) => p.name === pkgName) || info.packages[0];
   if (!pkg) return { due: 0, note: '' };
-  if (info.status === 'member' && info.memberWashUsed) return { due: pkg.price, note: 'Member wash already used today: regular price' };
+  if (info.status === 'member' && info.memberWashUsed) return { due: pkg.price, note: 'Regular price: member wash used today' };
   if (info.status === 'member') {
     const cov = info.packages.find((p) => p.name === info.membership?.covers);
     const credit = Math.min(pkg.price, cov ? cov.price : pkg.price);
@@ -29,6 +30,8 @@ function price(info, pkgName) {
 export default function Greeter() {
   const [plate, setPlate] = useState('');
   const [state, setState] = useState(HOME_STATE);
+  const [blocked, setBlocked] = useState(false); // member's daily wash already used
+  const [payFull, setPayFull] = useState(false);
   const [info, setInfo] = useState(null);
   const [pkg, setPkg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,6 +79,8 @@ export default function Greeter() {
     try {
       const d = await api(`/api/lookup?plate=${q}`);
       setInfo(d);
+      setPayFull(false);
+      setBlocked(Boolean(d.memberWashUsed));
       const cov = d.status === 'member' ? d.membership?.covers : null;
       setPkg(cov || d.packages[0]?.name || '');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
@@ -84,7 +89,7 @@ export default function Greeter() {
   async function startTicket() {
     setBusy(true); setErr('');
     try {
-      const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg }) });
+      const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull }) });
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
@@ -92,7 +97,7 @@ export default function Greeter() {
   }
 
   function clear() {
-    setInfo(null); setPlate(''); setErr(''); setJoin(null);
+    setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false);
     setTimeout(() => inputRef.current?.focus(), 50);
   }
 
@@ -171,10 +176,18 @@ export default function Greeter() {
               {info.status === 'member' && (
                 <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName} · covers {info.membership.covers}{info.membership.nextCharge ? ` · next charge ${new Date(String(info.membership.nextCharge).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}</p>
               )}
-              {info.visitsToday?.length > 0 && (
-                <div className="alert" style={info.memberWashUsed ? {} : { background: '#fff8e1', borderColor: '#f2d27a' }}>
-                  <b>Already here today at {new Date(Number(info.visitsToday[0].time)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</b>
-                  {info.memberWashUsed ? ' Member wash used. Another wash today is regular price.' : ''}
+              {info.status === 'member' && (
+                <div className={`usage ${info.memberWashUsed ? 'used' : ''}`}>
+                  <span>Member washes today</span>
+                  <b className="cond">{info.dailyLimit > 0 ? `${info.memberWashesToday} of ${info.dailyLimit} used` : 'Unlimited'}</b>
+                </div>
+              )}
+              {info.status === 'member' && info.memberWashUsed && payFull && (
+                <div className="alert"><b>Charging regular price.</b> Today&apos;s member wash is already used.</div>
+              )}
+              {info.status !== 'member' && info.visitsToday?.length > 0 && (
+                <div className="alert" style={{ background: '#fff8e1', borderColor: '#f2d27a' }}>
+                  <b>Already here today at {clock(info.visitsToday[0].time)}</b>
                 </div>
               )}
               {info.status === 'pastdue' && (
@@ -203,7 +216,9 @@ export default function Greeter() {
               </div>
               <div className="total"><span>{pr.note}</span><b className="cond">{money(pr.due)}</b></div>
               <div className="acts">
-                <button className="go" type="button" disabled={busy} onClick={startTicket}>Start ticket</button>
+                <button className="go" type="button" disabled={busy || (info.memberWashUsed && !payFull)} onClick={startTicket}>
+                  {info.memberWashUsed && !payFull ? 'Member wash used today' : 'Start ticket'}
+                </button>
                 {info.status !== 'member' && (
                   <button className={info.status === 'pastdue' ? 'warnbtn' : 'ghost'} type="button" onClick={() => setJoin({ step: 'plan' })}>
                     {info.status === 'pastdue' ? 'Re-join' : 'Join'}
@@ -278,6 +293,23 @@ export default function Greeter() {
         </div>
       )}
 
+      {blocked && info && (
+        <div className="stop-back" role="alertdialog" aria-modal="true" aria-labelledby="stop-h">
+          <div className="stop">
+            <div className="stop-x">✕</div>
+            <h2 id="stop-h" className="cond">Not allowed</h2>
+            <p className="stop-sub">Already washed today</p>
+            <div className="stop-plate cond">{fmt(info.plate)}</div>
+            <div className="stop-count cond">{info.memberWashesToday} of {info.dailyLimit}</div>
+            <p className="stop-lbl">member wash{info.dailyLimit > 1 ? 'es' : ''} used today{info.visitsToday?.[0] ? ` · last at ${clock(info.visitsToday[0].time)}` : ''}</p>
+            <p className="stop-note">{info.membership?.planName} allows {info.dailyLimit} wash{info.dailyLimit > 1 ? 'es' : ''} per day. Resets tomorrow morning.</p>
+            <div className="row2">
+              <button className="ghost" type="button" onClick={clear}>Next car</button>
+              <button className="warnbtn" type="button" onClick={() => { setPayFull(true); setBlocked(false); }}>Charge regular price</button>
+            </div>
+          </div>
+        </div>
+      )}
       {toast && <div className="toast" role="status">{toast}</div>}
     </>
   );
