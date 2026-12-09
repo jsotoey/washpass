@@ -72,3 +72,4 @@
 .det-lines tr.disc td { color: #1e7a45; }
 .det-lines tr.tot td { font-weight: 700; border-top: 2px solid var(--ink); }
 .punch span.pend { background: repeating-linear-gradient(45deg, #c9f23a55 0 4px, transparent 4px 8px); border-style: dashed; }
+.linkbtn { background: none; border: 0; color: #2563eb; text-decoration: underline; font-size: 15px; padding: 6px 0; cursor: pointer; }

@@ -73,6 +73,27 @@ export default function Greeter() {
     try { const d = await api('/api/tickets'); setTickets(d.tickets); setLive(d.live); } catch {}
   }, [api]);
 
+  // Coming back from an in-person sign-up or card update: look the plate up again
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search).get('plate');
+    if (p) {
+      window.history.replaceState(null, '', '/');
+      const [pl, st] = p.split('-');
+      if (st) setState(st);
+      setPlate(pl);
+      setTimeout(() => lookup(p), 50);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function cardLink() {
+    try {
+      const d = await api(`/api/card?plate=${encodeURIComponent(info.plate)}`);
+      const qr = await QRCode.toDataURL(d.url, { width: 480, margin: 1, color: { dark: '#0c2236', light: '#ffffff' } });
+      setJoin({ step: 'card', url: d.url, qr });
+    } catch (e) { setErr(e.message); }
+  }
+
   useEffect(() => {
     const load = () => fetch('/api/weather').then((r) => r.json()).then((d) => !d.error && setWx(d)).catch(() => {});
     load();
@@ -221,6 +242,9 @@ export default function Greeter() {
                   <span>Member washes today</span>
                   <b className="cond">{info.dailyLimit > 0 ? `${info.memberWashesToday} of ${info.dailyLimit} used` : 'Unlimited'}</b>
                 </div>
+              )}
+              {['member', 'pastdue'].includes(info.status) && (
+                <button className="linkbtn" type="button" onClick={cardLink}>Update their card</button>
               )}
               {info.status === 'member' && info.memberWashUsed && payFull && (
                 <div className="alert"><b>Charging regular price.</b> Today&apos;s member wash is already used.</div>
@@ -379,6 +403,16 @@ export default function Greeter() {
                 <img className="qr" src={join.qr} alt="Sign-up QR code" />
                 <p className="linkbox">{join.url}</p>
                 <p className="lbl">Waiting for payment… this screen updates on its own.</p>
+                <a className="go" href={`${join.url}&kiosk=1`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 8 }}>No phone? Sign up on this iPad</a>
+                <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Close</button>
+              </>
+            )}
+            {join.step === 'card' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 28, margin: 0 }}>Update card</h3>
+                <p className="lbl">They scan this and type the new card. The link works for 30 minutes.</p>
+                <img className="qr" src={join.qr} alt="Update card QR code" />
+                <a className="go" href={`${join.url}&kiosk=1`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 8 }}>Update on this iPad</a>
                 <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Close</button>
               </>
             )}

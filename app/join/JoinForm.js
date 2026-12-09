@@ -34,7 +34,7 @@ function loadScript(src) {
   });
 }
 
-export default function JoinForm({ plate: rawPlate, planId: startPlan }) {
+export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk }) {
   const plate = rawPlate ? plateKey(rawPlate) : '';
   const [cfg, setCfg] = useState(null);
   const [planId, setPlanId] = useState(startPlan);
@@ -123,7 +123,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan }) {
           )}
           {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
           {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
-          <p className="lbl">Show this screen to the greeter if asked.</p>
+          {kiosk
+            ? <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 12, textDecoration: 'none' }}>Back to greeter</a>
+            : <p className="lbl">Show this screen to the greeter if asked.</p>}
         </div>
       </main>
     );
