@@ -28,8 +28,9 @@ function price(info, pkgName) {
     const due = pkg.price - credit;
     return { due, note: due > 0 ? `Upgrade from ${info.membership.covers}` : 'Member wash' };
   }
-  if (info.punches >= 10) return { due: 0, note: '11th wash free' };
-  return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : `Punch ${Math.min(10, info.punches + (info.pendingPunches || 0) + 1)} of 10` };
+  const L = info.loyaltyWashes || 10;
+  if (info.punches >= L) return { due: 0, note: `Free wash (${L} paid)` };
+  return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : `Punch ${Math.min(L, info.punches + (info.pendingPunches || 0) + 1)} of ${L}` };
 }
 
 export default function Greeter() {
@@ -66,6 +67,30 @@ export default function Greeter() {
     if (data.error) throw new Error(data.error);
     return data;
   }, []);
+
+  // ---- Lock: PIN again after idle time (from Settings), or the Lock button ----
+  const [lockMinutes, setLockMinutes] = useState(5);
+  const lastTap = useRef(Date.now());
+  function lockNow() {
+    try { localStorage.removeItem('wp_pin'); } catch {}
+    setInfo(null); setPlate(''); setJoin(null); setDetail(null); setTool(null); setBlocked(false); setSlip(null);
+    setPinInput(''); setNeedPin(true);
+  }
+  useEffect(() => {
+    fetch('/api/settings', { headers: { 'x-staff-pin': getPin() } }).then((r) => r.json())
+      .then((d) => d.settings && setLockMinutes(Number(d.settings.lockMinutes))).catch(() => {});
+  }, [needPin]);
+  useEffect(() => {
+    const touch = () => { lastTap.current = Date.now(); };
+    const check = () => { if (lockMinutes > 0 && !needPin && Date.now() - lastTap.current > lockMinutes * 60 * 1000) lockNow(); };
+    const evs = ['pointerdown', 'keydown', 'touchstart'];
+    evs.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    // The iPad pauses timers while asleep, so also check when it wakes up
+    document.addEventListener('visibilitychange', check);
+    const t = setInterval(check, 15 * 1000);
+    return () => { evs.forEach((e) => window.removeEventListener(e, touch)); document.removeEventListener('visibilitychange', check); clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockMinutes, needPin]);
 
   const say = (m) => {
     setToast(m);
@@ -154,7 +179,7 @@ export default function Greeter() {
     setBusy(true); setErr('');
     try {
       const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull }) });
-      setSlip({ plate: d.plate, pkg: d.package, due: d.due, tag: d.tag, time: Date.now(), note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of 10` });
+      setSlip({ plate: d.plate, pkg: d.package, due: d.due, tag: d.tag, time: Date.now(), note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
@@ -203,8 +228,9 @@ export default function Greeter() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
           {live === true && <span className="tag">Live on Clover</span>}
-          <a href="/members" style={{ color: '#b9cadb', fontSize: 14, marginRight: 12 }}>Members</a>
-          <a href="/setup" style={{ color: '#b9cadb', fontSize: 14 }}>Setup</a>
+          <a href="/members" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Members</a>
+          <a href="/settings" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Settings</a>
+          <button type="button" className="lockbtn" onClick={lockNow} aria-label="Lock the greeter">Lock</button>
         </div>
       </div>
 
@@ -299,10 +325,10 @@ export default function Greeter() {
               {(info.status === 'regular' || info.status === 'new') && (
                 <>
                   <p className="who">{info.status === 'new' ? 'First visit. Clover saves this plate as a customer on the first ticket.' : (info.customer?.name || 'Regular customer')}</p>
-                  <p className="lbl">Loyalty: {Math.min(info.punches, 10)} of 10 paid washes{info.pendingPunches ? ` + ${info.pendingPunches} today, counts once paid` : ''}{info.punches >= 10 ? ', this one is free' : ''}</p>
+                  <p className="lbl">Loyalty: {Math.min(info.punches, info.loyaltyWashes || 10)} of {info.loyaltyWashes || 10} paid washes{info.pendingPunches ? ` + ${info.pendingPunches} today, counts once paid` : ''}{info.punches >= (info.loyaltyWashes || 10) ? ', this one is free' : ''}</p>
                   <div className="punch">
-                    {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : i < info.punches + (info.pendingPunches || 0) ? 'pend' : ''} />)}
-                    <span className="free" title="11th wash free" />
+                    {Array.from({ length: info.loyaltyWashes || 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : i < info.punches + (info.pendingPunches || 0) ? 'pend' : ''} />)}
+                    <span className="free" title="Free wash" />
                   </div>
                 </>
               )}
@@ -342,7 +368,7 @@ export default function Greeter() {
             {tickets.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
-                <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
                 <span className={t.paid || t.total === 0 ? 'tpaid' : 'topen'}>{t.paid ? 'Paid' : t.total === 0 ? 'No charge' : 'Not paid'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
               </div>
             ))}
@@ -388,7 +414,7 @@ export default function Greeter() {
             {detail.error && (<><p className="err">{detail.error.replace(/^[^:]+ failed \(\d+\): /, '')}</p><button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setDetail(null)}>Close</button></>)}
             {detail.id && (() => {
               const c = detail.customer || {};
-              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash';
+              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free loyalty wash' : 'Paid wash';
               const state = detail.paid ? 'paid' : detail.total === 0 ? 'free' : detail.paymentsHidden ? 'unknown' : 'open';
               return (
                 <>
@@ -409,7 +435,7 @@ export default function Greeter() {
                       {c.membership.nextCharge && <div className="kv"><span>Next charge</span><b>{new Date(c.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</b></div>}
                       <div className="kv"><span>Member washes today</span><b>{c.dailyLimit > 0 ? `${c.memberWashesToday} of ${c.dailyLimit}` : 'Unlimited'}</b></div>
                     </>) : (
-                      <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of 10{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
+                      <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of {c.loyaltyWashes || 10}{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
                     )}
                     <div className="kv"><span>Visits today</span><b>{c.visitsToday ?? 0}</b></div>
                   </section>
@@ -501,9 +527,9 @@ export default function Greeter() {
       )}
 
       {needPin && (
-        <div className="modal" role="dialog" aria-modal="true">
-          <form className="sheet" onSubmit={(e) => { e.preventDefault(); setPinStore(pinInput); setNeedPin(false); loadTickets(); }}>
-            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Staff PIN</h3>
+        <div className="modal lockscreen" role="dialog" aria-modal="true">
+          <form className="sheet" onSubmit={(e) => { e.preventDefault(); setPinStore(pinInput); lastTap.current = Date.now(); setNeedPin(false); loadTickets(); }}>
+            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Locked · Staff PIN</h3>
             <input className="field" type="password" inputMode="numeric" value={pinInput} onChange={(e) => setPinInput(e.target.value)} autoFocus aria-label="Staff PIN" />
             <button className="go" type="submit" style={{ width: '100%', marginTop: 12 }}>Unlock</button>
           </form>
@@ -539,7 +565,7 @@ export default function Greeter() {
           <div className="s-biz">{biz}</div>
           <div className="s-plate">{fmt(slip.plate)}</div>
           <div className="s-pkg">{slip.pkg}</div>
-          <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE 11TH WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
+          <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
           <div className="s-note">{slip.note}</div>
           <div className="s-time">{new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</div>
           <div className="s-foot">Pay at the counter · plate {slip.plate}</div>

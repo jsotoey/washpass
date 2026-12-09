@@ -117,3 +117,5 @@
 .topen { color: #8a6100; }
 .ds-pill.free { background: #e6f6ec; color: #1e7a45; }
 a.go { display: block; text-align: center; text-decoration: none; padding: 15px 18px; border-radius: 14px; font-weight: 700; }
+.lockbtn { background: #ffffff22; color: #fff; border: 1px solid #ffffff44; border-radius: 999px; padding: 6px 14px; font-weight: 600; }
+.modal.lockscreen { background: #0c2236; }

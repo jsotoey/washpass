@@ -3,6 +3,10 @@ import './globals.css';
 export const metadata = {
   title: 'WashPass',
   description: 'Plate lookup, memberships and tickets for car washes on Clover',
+  manifest: '/manifest.webmanifest',
+  // Add to Home Screen on the iPad opens it full screen, like an app
+  appleWebApp: { capable: true, title: 'WashPass', statusBarStyle: 'black-translucent' },
+  icons: { apple: '/apple-touch-icon.png', icon: '/icon-192.png' },
 };
 
 export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#0c2236' };

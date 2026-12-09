@@ -27,3 +27,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--lime); outl
 .sheet { background: var(--panel); border-radius: 20px; padding: 22px; max-width: 440px; width: 100%; text-align: center; }
 input.field { width: 100%; min-height: 50px; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; background: #fff; font-size: 17px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.set h3 { margin: 16px 0 6px; font-size: 22px; }
+.set h3:first-child { margin-top: 0; }
+.set-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid #e3e8ef; }
+.set-row span { display: grid; gap: 2px; }
+.set-row small { color: #667; font-size: 13px; }
+.set-row .field { width: 130px; flex: none; text-align: center; }
+.ok-msg { color: #1e7a45; font-weight: 600; }
