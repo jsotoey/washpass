@@ -146,3 +146,22 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 /* Close the Not allowed popup and stay on the customer */
 .stop-close { position: absolute; top: 10px; right: 12px; width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 20px; color: #475569; cursor: pointer; }
+
+/* Compact plate row: state | plate | Look up */
+.plate-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: stretch; }
+.platestate2 { font: 700 18px 'Barlow Condensed', sans-serif; border: 2px solid var(--ink); border-radius: 12px; padding: 0 8px; background: #fff; color: var(--ink); }
+.plate-in-wrap { position: relative; }
+.platein2 { width: 100%; box-sizing: border-box; height: 64px; border: 3px solid var(--ink); border-radius: 12px; background: var(--plate, #f3f6fa); font-size: 40px; font-weight: 700; letter-spacing: .06em; text-align: center; text-transform: uppercase; padding: 0 44px; color: var(--ink); }
+.platein2::placeholder { color: #c9d2de; }
+.plate-x { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border-radius: 999px; border: 0; background: #e2e8f0; color: #334155; font-size: 15px; cursor: pointer; }
+.plate-go { min-width: 120px; padding: 0 18px; }
+.plate-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+.plate-links .linkbtn { padding: 0; font-size: 15px; }
+.kp-row .kp-hide { font-size: 16px; }
+
+/* Member header chips */
+.head-tags { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.today-chip { border-radius: 999px; padding: 6px 14px; font-weight: 700; background: #e6f6ec; color: #17794a; border: 1px solid #bfe5cd; white-space: nowrap; }
+.today-chip.used { background: #fdecec; color: #c62828; border-color: #f5c2c2; }
+.manage { margin-top: 12px; }
+.kv-mini { display: flex; flex-wrap: wrap; gap: 4px 16px; color: #4a5568; font-size: 14px; margin: 8px 0 4px; }

@@ -70,6 +70,14 @@ export default function Greeter() {
   // iPad keyboard (no switching between letters and numbers).
   const [touch, setTouch] = useState(false);
   const [kpOpen, setKpOpen] = useState(false); // keypad pops up when the plate box is tapped
+  const [kbNative, setKbNative] = useState(false); // staff can switch to the iPad keyboard
+  useEffect(() => { try { setKbNative(localStorage.getItem('wp-kb') === 'native'); } catch {} }, []);
+  const usePad = touch && !kbNative;
+  function setKb(native) {
+    setKbNative(native); setKpOpen(!native);
+    try { localStorage.setItem('wp-kb', native ? 'native' : 'pad'); } catch {}
+    setTimeout(() => { inputRef.current?.blur(); inputRef.current?.focus(); }, 30);
+  }
   useEffect(() => { setTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
   const press = (k) => {
     lastTap.current = Date.now();
@@ -342,46 +350,46 @@ export default function Greeter() {
       )}
       <div className="g-main">
         <section className="card">
-          <p className="lbl">License plate</p>
           <form onSubmit={(e) => { e.preventDefault(); lookup(); }}>
-            <div className="platebox">
-              <input
-                ref={inputRef} className="platein" value={plate} autoFocus inputMode={touch ? 'none' : 'text'}
-                onClick={() => touch && setKpOpen(true)}
-                onChange={(e) => setPlate(cleanPlate(e.target.value, state))}
-                placeholder="ABC1234" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
-              />
-              <select className="platestate" value={state} aria-label="Plate state"
+            <div className="plate-row">
+              <select className="platestate2" value={state} aria-label="Plate state"
                 onChange={(e) => { setState(e.target.value); setPlate((p) => cleanPlate(p, e.target.value)); setInfo(null); setTimeout(() => inputRef.current?.focus(), 30); }}>
                 {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
+              <div className="plate-in-wrap">
+                <input
+                  ref={inputRef} className="platein2 cond" value={plate} autoFocus inputMode={usePad ? 'none' : 'text'}
+                  onClick={() => usePad && setKpOpen(true)}
+                  onChange={(e) => setPlate(cleanPlate(e.target.value, state))}
+                  placeholder="PLATE" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
+                />
+                {plate && <button type="button" className="plate-x" onClick={clear} aria-label="Clear plate">✕</button>}
+              </div>
+              <button className="go plate-go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>{busy ? '…' : 'Look up'}</button>
             </div>
-            {touch && !kpOpen && (
-              <button type="button" className="linkbtn" style={{ marginTop: 6 }} onClick={() => setKpOpen(true)}>Show keypad</button>
-            )}
-            {touch && kpOpen && (
+            {usePad && kpOpen && (
               <div className="kp" aria-label="Plate keypad">
                 {['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => (
                   <div className="kp-row" key={row}>
+                    {row === 'ZXCVBNM' && <button type="button" className="kp-del kp-hide" onClick={() => setKpOpen(false)} aria-label="Hide keypad" disabled={false}>Hide</button>}
                     {row.split('').map((k) => (
                       <button type="button" key={k} onClick={() => press(k)} disabled={plate.length >= maxLen(state)}>{k}</button>
                     ))}
                     {row === 'ZXCVBNM' && <button type="button" className="kp-del" onClick={() => press('DEL')} aria-label="Delete" disabled={false}>⌫</button>}
-                    {row === 'ZXCVBNM' && <button type="button" className="kp-del" onClick={() => setKpOpen(false)} aria-label="Hide keypad" disabled={false}>▾</button>}
                   </div>
                 ))}
               </div>
             )}
-            <p className="lbl" style={{ margin: '6px 2px 0', textAlign: 'right' }}>{plate.length}/{maxLen(state)} characters · {state}{verifiedLimit(state) ? '' : ' (limit not set for this state yet)'}</p>
-            <div className="row2">
-              <button className="go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>Look up</button>
-              <button className="ghost" type="button" onClick={clear}>Clear</button>
-            </div>
           </form>
-          <button type="button" className="linkbtn" style={{ marginTop: 6 }}
-            onClick={() => setFind({ q: '', to: cleanPlate(plate, state), results: null, busy: false, err: '' })}>
-            New car or forgot the plate? Find them by email, phone or name
-          </button>
+          <div className="plate-links">
+            {touch && (usePad
+              ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>Use iPad keyboard</button></>
+              : <button type="button" className="linkbtn" onClick={() => setKb(false)}>Use plate keypad</button>)}
+            <button type="button" className="linkbtn"
+              onClick={() => setFind({ q: '', to: cleanPlate(plate, state), results: null, busy: false, err: '' })}>
+              Find by email, phone or name
+            </button>
+          </div>
           {live === false && (
             <p className="lbl" style={{ marginTop: 14 }}>Sample plates: K42LMP (member), N19TRV (past due), Y77BKD (free wash due), or any new plate.</p>
           )}
@@ -394,33 +402,22 @@ export default function Greeter() {
             <>
               <div className="head">
                 <div className="bigplate cond">{fmt(info.plate)}</div>
-                <span className={`badge ${info.status}`}>{LABEL[info.status]}</span>
+                <div className="head-tags">
+                  <span className={`badge ${info.status}`}>{LABEL[info.status]}</span>
+                  {info.status === 'member' && (
+                    <span className={`today-chip ${info.memberWashUsed ? 'used' : ''}`} title="Member washes today">
+                      {info.dailyLimit > 0 ? `${info.memberWashesToday}/${info.dailyLimit} today` : 'Unlimited'}
+                    </span>
+                  )}
+                </div>
               </div>
-              {info.status === 'member' && info.customer?.email && (
-                <p className="who" style={{ margin: '0 0 2px' }}>{info.customer.email}{info.customer.phone ? ` · ${info.customer.phone}` : ''}</p>
-              )}
               {info.status === 'member' && (
-                <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName} · covers {info.membership.covers}{info.membership.nextCharge ? ` · next charge ${new Date(String(info.membership.nextCharge).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}</p>
+                <p className="who"><b>{info.membership.planName}</b> · includes {info.membership.covers}{info.customer?.name ? ` · ${info.customer.name}` : ''}</p>
               )}
               {info.status === 'unknown' && (
                 <div className="alert"><b>Couldn&apos;t reach Clover to check membership.</b> Tap Look up again. If it keeps failing, charge regular price.</div>
               )}
-              {info.status === 'member' && (
-                <div className={`usage ${info.memberWashUsed ? 'used' : ''}`}>
-                  <span>Member washes today</span>
-                  <b className="cond">{info.dailyLimit > 0 ? `${info.memberWashesToday} of ${info.dailyLimit} used` : 'Unlimited'}</b>
-                </div>
-              )}
-              {['member', 'payfail'].includes(info.status) && (
-                <div className="mem-tools">
-                  <button className="linkbtn" type="button" onClick={cardLink}>Update their card</button>
-                  <button className="linkbtn" type="button" onClick={() => setTool({ kind: 'plate', to: '' })}>Change plate</button>
-                  {info.status === 'member' && <button className="linkbtn danger" type="button" onClick={() => setTool({ kind: 'cancel' })}>Cancel membership</button>}
-                </div>
-              )}
-              {info.status === 'member' && info.memberWashUsed && payFull && (
-                <div className="alert"><b>Charging regular price.</b> Today&apos;s member wash is already used.</div>
-              )}
+
               {['regular', 'new', 'payfail'].includes(info.status) && info.visitsToday?.length > 0 && (
                 <div className="alert" style={{ background: '#fff8e1', borderColor: '#f2d27a' }}>
                   <b>Last visit: today at {clock(info.visitsToday[0].time)}</b>
@@ -503,6 +500,20 @@ export default function Greeter() {
                   </button>
                 )}
               </div>
+              {['member', 'payfail'].includes(info.status) && (
+                <details className="fold manage" open={info.status === 'payfail'}>
+                  <summary>Manage membership</summary>
+                  <div className="kv-mini">
+                    {info.membership?.nextCharge && <span>Next charge <b>{new Date(String(info.membership.nextCharge).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</b></span>}
+                    {info.customer?.email && <span>{info.customer.email}{info.customer.phone ? ` · ${info.customer.phone}` : ''}</span>}
+                  </div>
+                  <div className="mem-tools">
+                    <button className="linkbtn" type="button" onClick={cardLink}>Update their card</button>
+                    <button className="linkbtn" type="button" onClick={() => setTool({ kind: 'plate', to: '' })}>Change plate</button>
+                    {info.status === 'member' && <button className="linkbtn danger" type="button" onClick={() => setTool({ kind: 'cancel' })}>Cancel membership</button>}
+                  </div>
+                </details>
+              )}
             </>
           )}
         </section>
