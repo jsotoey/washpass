@@ -46,6 +46,7 @@ export default function Setup() {
                   <ul>{v.devices.map((x) => <li key={x.id}><code>{x.id}</code> · {x.name} {x.serial ? `(${x.serial})` : ''}</li>)}</ul>
                 )}
                 {k === 'packages' && v.ok && <ul>{v.packages.map((p) => <li key={p.name}>{p.name} · {money(p.price)} {p.id ? '' : '(default, not from Clover)'}</li>)}</ul>}
+                {k === 'plans' && v.ok && v.note && <p className="err">{v.note}</p>}
                 {k === 'plans' && v.ok && <ul>{v.plans.map((p) => <li key={p.id}>{p.name} · {money(p.amount)}/mo</li>)}</ul>}
               </div>
             ))}
