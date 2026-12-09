@@ -49,7 +49,7 @@ export default function Setup() {
                 {k === 'plans' && v.ok && <ul>{v.plans.map((p) => <li key={p.id}>{p.name} · {money(p.amount)}/mo</li>)}</ul>}
               </div>
             ))}
-            <p className="lbl" style={{ marginTop: 14 }}>To print slips on the Mini, copy its id above into CLOVER_PRINT_DEVICE_ID in Vercel, then redeploy.</p>
+            <p className="lbl" style={{ marginTop: 14 }}>To print slips on the Mini, put its id or serial number into CLOVER_PRINT_DEVICE_ID in Vercel, then redeploy.</p>
           </div>
         )}
       </main>
