@@ -22,6 +22,6 @@ export async function POST(req) {
     const plate = plateKey(b.plate);
     if (!checkLink(plate, b.exp, b.sig)) return fail(new Error('This link has expired. Ask the greeter for a new one.'));
     if (!b.token) return fail(new Error('Card details missing.'));
-    return ok(await clover.updateCard({ token: b.token, plate }));
+    return ok(await clover.updateCard({ token: b.token, plate, email: b.email }));
   } catch (e) { return fail(e); }
 }

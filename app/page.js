@@ -342,7 +342,7 @@ export default function Greeter() {
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
                 <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
-                <span>{t.paid ? 'Paid' : 'Open'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
+                <span className={t.paid ? 'tpaid' : 'topen'}>{t.paid ? 'Paid' : 'Not paid'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
               </div>
             ))}
           </div>
@@ -382,64 +382,68 @@ export default function Greeter() {
 
       {detail && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setDetail(null)}>
-          <div className="sheet det">
-            {detail.loading && <p>Loading ticket…</p>}
+          <div className="sheet ds">
+            {detail.loading && <p className="lbl">Loading ticket…</p>}
             {detail.error && (<><p className="err">{detail.error.replace(/^[^:]+ failed \(\d+\): /, '')}</p><button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setDetail(null)}>Close</button></>)}
-            {detail.id && (
-              <>
-                <div className="det-top">
-                  <div>
-                    <div className="bigplate cond">{fmt(detail.plate)}</div>
-                    <p className="who">{detail.customer?.name || 'No name on file'}</p>
-                  </div>
-                  <span className={`badge ${detail.paymentState === 'PAID' ? 'member' : 'regular'}`}>{detail.paymentState === 'PAID' ? 'Paid' : 'Open'}</span>
-                </div>
+            {detail.id && (() => {
+              const c = detail.customer || {};
+              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash';
+              const state = detail.paid ? 'paid' : detail.paymentsHidden ? 'unknown' : 'open';
+              return (
+                <>
+                  <header className="ds-head">
+                    <div>
+                      <div className="ds-plate cond">{fmt(detail.plate)}</div>
+                      <div className="ds-sub">{c.name || 'No name on file'} · {tagName} · {when(detail.created)}</div>
+                    </div>
+                    <span className={`ds-pill ${state}`}>{state === 'paid' ? 'Paid' : state === 'open' ? 'Not paid' : 'Status hidden'}</span>
+                  </header>
 
-                <h4>Customer</h4>
-                <dl className="det-grid">
-                  <dt>Status</dt><dd>{LABEL[detail.customer?.status] || '—'}</dd>
-                  {detail.customer?.membership && (<>
-                    <dt>Plan</dt><dd>{detail.customer.membership.planName} · {money(detail.customer.membership.amount)}/mo</dd>
-                    <dt>Covers</dt><dd>{detail.customer.membership.covers || '—'}</dd>
-                    {detail.customer.membership.nextCharge && (<><dt>Next charge</dt><dd>{new Date(detail.customer.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</dd></>)}
-                    <dt>Member washes today</dt><dd>{detail.customer.dailyLimit > 0 ? `${detail.customer.memberWashesToday} of ${detail.customer.dailyLimit}` : 'Unlimited'}</dd>
-                  </>)}
-                  {!detail.customer?.membership && (<><dt>Loyalty</dt><dd>{(detail.customer?.punches ?? 0) + (detail.customer?.pendingPunches ?? 0)} of 10{detail.customer?.pendingPunches ? ` (${detail.customer.pendingPunches} counts once paid)` : ''}</dd></>)}
-                  <dt>Visits today</dt><dd>{detail.customer?.visitsToday ?? 0}</dd>
-                </dl>
+                  <section className="ds-card">
+                    <div className="ds-title">Customer</div>
+                    <div className="kv"><span>Status</span><b className={`st-${c.status}`}>{LABEL[c.status] || '—'}</b></div>
+                    {c.membership ? (<>
+                      <div className="kv"><span>Plan</span><b>{c.membership.planName} · {money(c.membership.amount)}/mo</b></div>
+                      {c.membership.covers && <div className="kv"><span>Covers</span><b>{c.membership.covers}</b></div>}
+                      {c.membership.nextCharge && <div className="kv"><span>Next charge</span><b>{new Date(c.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</b></div>}
+                      <div className="kv"><span>Member washes today</span><b>{c.dailyLimit > 0 ? `${c.memberWashesToday} of ${c.dailyLimit}` : 'Unlimited'}</b></div>
+                    </>) : (
+                      <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of 10{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
+                    )}
+                    <div className="kv"><span>Visits today</span><b>{c.visitsToday ?? 0}</b></div>
+                  </section>
 
-                <h4>Ticket</h4>
-                <dl className="det-grid">
-                  <dt>Type</dt><dd>{detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'}</dd>
-                  <dt>Opened</dt><dd>{when(detail.created)}</dd>
-                  {detail.employee && (<><dt>Rung by</dt><dd>{detail.employee}</dd></>)}
-                </dl>
-                <table className="det-lines">
-                  <tbody>
+                  <section className="ds-card">
+                    <div className="ds-title">Ticket{detail.employee ? ` · rung by ${detail.employee}` : ''}</div>
                     {detail.lines.map((l, i) => (
-                      <tr key={i}><td>{l.qty > 1 ? `${l.qty} × ` : ''}{l.name}{l.refunded ? ' (refunded)' : ''}</td><td>{money(l.price * l.qty)}</td></tr>
+                      <div className="kv" key={i}><span>{l.qty > 1 ? `${l.qty} × ` : ''}{l.name}{l.refunded ? ' (refunded)' : ''}</span><b>{money(l.price * l.qty)}</b></div>
                     ))}
                     {detail.discounts.map((d, i) => (
-                      <tr key={'d' + i} className="disc"><td>{d.name}</td><td>{d.amount != null ? `−${money(Math.abs(d.amount))}` : `−${d.percentage}%`}</td></tr>
+                      <div className="kv disc" key={'d' + i}><span>{d.name}</span><b>{d.amount != null ? `−${money(Math.abs(d.amount))}` : `−${d.percentage}%`}</b></div>
                     ))}
-                    <tr className="tot"><td>Total (with tax)</td><td>{money(detail.total)}</td></tr>
-                  </tbody>
-                </table>
+                    <div className="kv tot"><span>Total with tax</span><b>{money(detail.total)}</b></div>
+                  </section>
 
-                <h4>Payment</h4>
-                {detail.payments.length === 0 ? <p className="lbl">Not paid yet. Sandra rings it up at the counter.</p> : (
-                  <table className="det-lines">
-                    <tbody>
+                  <section className="ds-card">
+                    <div className="ds-title">Payment</div>
+                    {detail.payments.length > 0 ? (<>
                       {detail.payments.map((p, i) => (
-                        <tr key={i}><td>{p.card || p.tender}{p.entry ? ` · ${p.entry.toLowerCase()}` : ''}<br /><small>{when(p.time)}</small></td><td>{money(p.amount)}{p.tip ? <><br /><small>+ {money(p.tip)} tip</small></> : null}</td></tr>
+                        <div className="kv" key={i}><span>{p.card || p.tender}{p.entry ? ` · ${p.entry.toLowerCase()}` : ''}<small>{when(p.time)}</small></span><b>{money(p.amount)}{p.tip ? <small>+ {money(p.tip)} tip</small> : null}</b></div>
                       ))}
-                      <tr className="tot"><td>Collected</td><td>{money(detail.paidTotal + detail.tips)}</td></tr>
-                    </tbody>
-                  </table>
-                )}
-                <button className="ghost" type="button" style={{ width: '100%', marginTop: 14 }} onClick={() => setDetail(null)}>Close</button>
-              </>
-            )}
+                      <div className="kv tot"><span>Collected</span><b>{money(detail.paidTotal + detail.tips)}</b></div>
+                    </>) : detail.paid ? (
+                      <p className="lbl">Paid in Clover. Card details aren&apos;t shown because the API token can&apos;t read payments.</p>
+                    ) : detail.paymentsHidden ? (
+                      <p className="lbl">Can&apos;t see payments: the API token needs Payments read access.</p>
+                    ) : (
+                      <p className="lbl">Not paid yet. Sandra rings it up at the counter.</p>
+                    )}
+                  </section>
+
+                  <button className="ghost" type="button" style={{ width: '100%', marginTop: 4 }} onClick={() => setDetail(null)}>Close</button>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

@@ -17,6 +17,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
   const [cfg, setCfg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [email, setEmail] = useState('');
   const [done, setDone] = useState(null);
   const ref = useRef(null);
   const mounted = useRef(false);
@@ -40,9 +41,9 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
     try {
       const r = await ref.current.createToken();
       if (r.errors && Object.keys(r.errors).length) throw new Error(Object.values(r.errors).join(' '));
-      const res = await fetch('/api/card', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: r.token, plate, exp, sig }) });
+      const res = await fetch('/api/card', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: r.token, plate, exp, sig, email }) });
       const d = await res.json();
-      if (d.error) throw new Error(d.error);
+      if (d.error) throw new Error(String(d.error).replace(/^[^:]+ failed \(\d+\): /, ''));
       setDone(d);
     } catch (e2) { setErr(e2.message); } finally { setBusy(false); }
   }
@@ -68,11 +69,15 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
         {expired ? <p className="err">This link has expired. Ask the greeter for a new one.</p> : (
           <>
             <p className="lbl">New card. It replaces the card on file for your monthly charge.</p>
+            <label className="j-f" style={{ display: 'block', marginBottom: 10 }}>
+              <span>Email for the receipt</span>
+              <input className="field" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" />
+            </label>
             <div className="j-card">
               {FIELDS.map(([, id, label]) => (<div key={id} className={`j-f ${id}`}><span>{label}</span><div id={id} className="j-frame" /></div>))}
             </div>
             {err && <p className="err">{err}</p>}
-            <button className="go" type="submit" disabled={busy || !cfg?.live}>{busy ? 'Saving…' : 'Save new card'}</button>
+            <button className="go" type="submit" disabled={busy || !cfg?.live} style={{ width: '100%' }}>{busy ? 'Saving…' : 'Save new card'}</button>
             <p className="lbl" style={{ textAlign: 'center' }}>Card details go straight to Clover. The wash never sees your card number.</p>
           </>
         )}

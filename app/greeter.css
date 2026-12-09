@@ -91,3 +91,27 @@
   .s-note, .s-time, .s-foot { font-size: 10pt; }
   .s-foot { margin-top: 2mm; border-top: 1px dashed #000; padding-top: 1mm; }
 }
+
+/* Ticket detail sheet */
+.ds { max-width: 520px; width: 100%; max-height: 90vh; overflow: auto; padding: 20px; text-align: left; }
+.ds-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.ds-plate { font-size: 44px; font-weight: 700; line-height: 1; letter-spacing: .02em; }
+.ds-sub { margin-top: 6px; color: var(--mute); font-size: 14px; }
+.ds-pill { flex: none; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 15px; }
+.ds-pill.paid { background: #e6f6ec; color: #1e7a45; }
+.ds-pill.open { background: #fff4d6; color: #8a6100; }
+.ds-pill.unknown { background: #eef1f5; color: #4a5568; }
+.ds-card { background: #f6f8fb; border: 1px solid #e3e8ef; border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; }
+.ds-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); margin: 2px 0 6px; }
+.kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; border-top: 1px solid #e3e8ef; font-size: 15px; }
+.ds-title + .kv { border-top: 0; }
+.kv span { color: #4a5568; text-align: left; }
+.kv b { font-weight: 600; text-align: right; color: #0c2236; }
+.kv small { display: block; font-size: 12px; color: var(--mute); font-weight: 400; }
+.kv.disc b, .kv.disc span { color: #1e7a45; }
+.kv.tot { border-top: 2px solid #0c2236; margin-top: 2px; }
+.kv.tot span, .kv.tot b { font-weight: 700; color: #0c2236; }
+.kv b.st-member { color: #1e7a45; }
+.kv b.st-payfail { color: var(--bad); }
+.tpaid { color: #1e7a45; font-weight: 600; }
+.topen { color: #8a6100; }
