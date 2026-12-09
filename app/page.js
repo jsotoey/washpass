@@ -8,6 +8,10 @@ const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
 const clock = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const day = (t) => new Date(Number(t)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' });
+const hr = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'America/New_York' });
+const when = (t) => (t ? new Date(Number(t)).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : '');
+const sky = (code, chance) => (code >= 71 && code <= 77 ? '❄️' : chance >= 50 || (code >= 51 && code <= 67) || code >= 80 ? '🌧️' : code >= 2 ? '⛅' : '☀️');
 const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car', unknown: 'Check failed' };
 
 function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } }
@@ -43,6 +47,8 @@ export default function Greeter() {
   const [needPin, setNeedPin] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [join, setJoin] = useState(null); // { step, planId, url, qr, done }
+  const [wx, setWx] = useState(null);
+  const [detail, setDetail] = useState(null); // ticket detail sheet
   const inputRef = useRef(null);
   const toastTimer = useRef(null);
 
@@ -66,6 +72,18 @@ export default function Greeter() {
   const loadTickets = useCallback(async () => {
     try { const d = await api('/api/tickets'); setTickets(d.tickets); setLive(d.live); } catch {}
   }, [api]);
+
+  useEffect(() => {
+    const load = () => fetch('/api/weather').then((r) => r.json()).then((d) => !d.error && setWx(d)).catch(() => {});
+    load();
+    const t = setInterval(load, 20 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  async function openTicket(id) {
+    setDetail({ loading: true });
+    try { setDetail(await api(`/api/tickets/${id}`)); } catch (e) { setDetail({ error: e.message }); }
+  }
 
   useEffect(() => {
     loadTickets();
@@ -141,6 +159,21 @@ export default function Greeter() {
         </div>
       </div>
 
+      {wx && (
+        <div className="wx">
+          <div className="wx-now">
+            <b>{wx.nextRain ? `🌧️ Rain likely around ${hr(wx.nextRain.t)}` : `${sky(wx.days[0].code, wx.days[0].rainChance)} No rain expected next 12 hrs`}</b>
+            <span>{wx.place} · today {wx.days[0].hi}°/{wx.days[0].lo}° · {wx.days[0].rainChance}% rain</span>
+          </div>
+          <div className="wx-days">
+            {wx.days.slice(1, 7).map((d) => (
+              <div key={d.day} className={d.rainChance >= 50 ? 'wet' : ''}>
+                <small>{day(d.day)}</small><span>{sky(d.code, d.rainChance)}</span><b>{d.rainChance}%</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="g-main">
         <section className="card">
           <p className="lbl">License plate</p>
@@ -247,7 +280,7 @@ export default function Greeter() {
           <div className="list">
             {tickets.length === 0 && <p className="lbl">No tickets yet today.</p>}
             {tickets.map((t) => (
-              <div className="trow" key={t.id}>
+              <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
                 <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
                 <span>{t.paid ? 'Paid' : 'Open'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
@@ -256,6 +289,70 @@ export default function Greeter() {
           </div>
         </section>
       </div>
+
+      {detail && (
+        <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setDetail(null)}>
+          <div className="sheet det">
+            {detail.loading && <p>Loading ticket…</p>}
+            {detail.error && <p className="err">{detail.error}</p>}
+            {detail.id && (
+              <>
+                <div className="det-top">
+                  <div>
+                    <div className="bigplate cond">{fmt(detail.plate)}</div>
+                    <p className="who">{detail.customer?.name || 'No name on file'}</p>
+                  </div>
+                  <span className={`badge ${detail.paymentState === 'PAID' ? 'member' : 'regular'}`}>{detail.paymentState === 'PAID' ? 'Paid' : 'Open'}</span>
+                </div>
+
+                <h4>Customer</h4>
+                <dl className="det-grid">
+                  <dt>Status</dt><dd>{LABEL[detail.customer?.status] || '—'}</dd>
+                  {detail.customer?.membership && (<>
+                    <dt>Plan</dt><dd>{detail.customer.membership.planName} · {money(detail.customer.membership.amount)}/mo</dd>
+                    <dt>Covers</dt><dd>{detail.customer.membership.covers || '—'}</dd>
+                    {detail.customer.membership.nextCharge && (<><dt>Next charge</dt><dd>{new Date(detail.customer.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</dd></>)}
+                    <dt>Member washes today</dt><dd>{detail.customer.dailyLimit > 0 ? `${detail.customer.memberWashesToday} of ${detail.customer.dailyLimit}` : 'Unlimited'}</dd>
+                  </>)}
+                  {!detail.customer?.membership && (<><dt>Loyalty</dt><dd>{detail.customer?.punches ?? 0} of 10 paid washes</dd></>)}
+                  <dt>Visits today</dt><dd>{detail.customer?.visitsToday ?? 0}</dd>
+                </dl>
+
+                <h4>Ticket</h4>
+                <dl className="det-grid">
+                  <dt>Type</dt><dd>{detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'}</dd>
+                  <dt>Opened</dt><dd>{when(detail.created)}</dd>
+                  {detail.employee && (<><dt>Rung by</dt><dd>{detail.employee}</dd></>)}
+                </dl>
+                <table className="det-lines">
+                  <tbody>
+                    {detail.lines.map((l, i) => (
+                      <tr key={i}><td>{l.qty > 1 ? `${l.qty} × ` : ''}{l.name}{l.refunded ? ' (refunded)' : ''}</td><td>{money(l.price * l.qty)}</td></tr>
+                    ))}
+                    {detail.discounts.map((d, i) => (
+                      <tr key={'d' + i} className="disc"><td>{d.name}</td><td>{d.amount != null ? `−${money(Math.abs(d.amount))}` : `−${d.percentage}%`}</td></tr>
+                    ))}
+                    <tr className="tot"><td>Total (with tax)</td><td>{money(detail.total)}</td></tr>
+                  </tbody>
+                </table>
+
+                <h4>Payment</h4>
+                {detail.payments.length === 0 ? <p className="lbl">Not paid yet. Sandra rings it up at the counter.</p> : (
+                  <table className="det-lines">
+                    <tbody>
+                      {detail.payments.map((p, i) => (
+                        <tr key={i}><td>{p.card || p.tender}{p.entry ? ` · ${p.entry.toLowerCase()}` : ''}<br /><small>{when(p.time)}</small></td><td>{money(p.amount)}{p.tip ? <><br /><small>+ {money(p.tip)} tip</small></> : null}</td></tr>
+                      ))}
+                      <tr className="tot"><td>Collected</td><td>{money(detail.paidTotal + detail.tips)}</td></tr>
+                    </tbody>
+                  </table>
+                )}
+                <button className="ghost" type="button" style={{ width: '100%', marginTop: 14 }} onClick={() => setDetail(null)}>Close</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {join && info && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setJoin(null)}>
