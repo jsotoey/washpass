@@ -339,11 +339,20 @@ export default function Greeter() {
               )}
               <p className="lbl" style={{ marginTop: 12 }}>Wash package</p>
               <div className="pk">
-                {info.packages.map((p) => (
-                  <button key={p.name} type="button" aria-pressed={p.name === pkg} onClick={() => setPkg(p.name)}>
-                    <span className="cond" style={{ fontSize: 23 }}>{p.name}</span><small>{money(p.price)}</small>
-                  </button>
-                ))}
+                {info.packages.map((p) => {
+                  // Members get their plan's package or anything cheaper.
+                  // Upgrades come later; charging regular price unlocks all.
+                  const cov = info.packages.find((x) => x.name === info.membership?.covers);
+                  const locked = info.status === 'member' && !payFull && !info.memberWashUsed && cov && p.price > cov.price;
+                  return (
+                    <button key={p.name} type="button" aria-pressed={p.name === pkg} disabled={locked}
+                      title={locked ? 'Not included in their membership' : undefined}
+                      style={locked ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
+                      onClick={() => setPkg(p.name)}>
+                      <span className="cond" style={{ fontSize: 23 }}>{p.name}</span><small>{locked ? 'Not in plan' : money(p.price)}</small>
+                    </button>
+                  );
+                })}
               </div>
               <div className="total"><span>{pr.note}</span><b className="cond">{money(pr.due)}</b></div>
               <div className="acts">
