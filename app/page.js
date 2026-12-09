@@ -29,7 +29,11 @@ function price(info, pkgName) {
     return { due, note: due > 0 ? `Upgrade from ${info.membership.covers}` : 'Member wash' };
   }
   const L = info.loyaltyWashes || 10;
-  if (info.punches >= L) return { due: 0, note: `Free wash (${L} paid)` };
+  if (info.punches >= L) {
+    const cov = info.freeCovers || pkg;
+    const due = Math.max(0, pkg.price - Math.min(pkg.price, cov.price));
+    return { due, note: due > 0 ? `Free ${cov.name}, pays the upgrade` : `Free wash (${L} paid)` };
+  }
   return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : `Punch ${Math.min(L, info.punches + (info.pendingPunches || 0) + 1)} of ${L}` };
 }
 
@@ -170,7 +174,8 @@ export default function Greeter() {
       setInfo(d);
       setPayFull(false);
       setBlocked(Boolean(d.memberWashUsed));
-      const cov = d.status === 'member' ? d.membership?.covers : null;
+      const free = d.status !== 'member' && d.punches >= (d.loyaltyWashes || 10) ? d.freeCovers?.name : null;
+      const cov = d.status === 'member' ? d.membership?.covers : free;
       setPkg(cov || d.packages[0]?.name || '');
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
@@ -325,7 +330,7 @@ export default function Greeter() {
               {(info.status === 'regular' || info.status === 'new') && (
                 <>
                   <p className="who">{info.status === 'new' ? 'First visit. Clover saves this plate as a customer on the first ticket.' : (info.customer?.name || 'Regular customer')}</p>
-                  <p className="lbl">Loyalty: {Math.min(info.punches, info.loyaltyWashes || 10)} of {info.loyaltyWashes || 10} paid washes{info.pendingPunches ? ` + ${info.pendingPunches} today, counts once paid` : ''}{info.punches >= (info.loyaltyWashes || 10) ? ', this one is free' : ''}</p>
+                  <p className="lbl">Loyalty: {Math.min(info.punches, info.loyaltyWashes || 10)} of {info.loyaltyWashes || 10} paid washes{info.pendingPunches ? ` + ${info.pendingPunches} today, counts once paid` : ''}{info.punches >= (info.loyaltyWashes || 10) ? `, this one is free${info.freeCovers ? ` (${info.freeCovers.name})` : ''}` : ''}</p>
                   <div className="punch">
                     {Array.from({ length: info.loyaltyWashes || 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : i < info.punches + (info.pendingPunches || 0) ? 'pend' : ''} />)}
                     <span className="free" title="Free wash" />
