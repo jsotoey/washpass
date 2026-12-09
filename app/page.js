@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
+import { HOME_STATE, STATES, maxLen, cleanPlate, plateKey, showPlate } from '../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
-const fmt = (p) => (p && p.length > 3 ? p.slice(0, 3) + ' ' + p.slice(3) : p || '');
+const fmt = (p) => showPlate(p);
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car' };
 
@@ -27,6 +28,7 @@ function price(info, pkgName) {
 
 export default function Greeter() {
   const [plate, setPlate] = useState('');
+  const [state, setState] = useState(HOME_STATE);
   const [info, setInfo] = useState(null);
   const [pkg, setPkg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,8 +70,8 @@ export default function Greeter() {
   }, [loadTickets]);
 
   async function lookup(p = plate) {
-    const q = norm(p);
-    if (q.length < 2) return;
+    if (cleanPlate(p, state).length < 2) return;
+    const q = encodeURIComponent(plateKey(p, state));
     setBusy(true); setErr('');
     try {
       const d = await api(`/api/lookup?plate=${q}`);
@@ -95,7 +97,7 @@ export default function Greeter() {
   }
 
   async function showQR(planId) {
-    const url = `${window.location.origin}/join?plate=${info.plate}&plan=${encodeURIComponent(planId)}`;
+    const url = `${window.location.origin}/join?plate=${encodeURIComponent(info.plate)}&plan=${encodeURIComponent(planId)}`;
     const qr = await QRCode.toDataURL(url, { width: 480, margin: 1, color: { dark: '#0c2236', light: '#ffffff' } });
     setJoin({ step: 'qr', planId, url, qr });
   }
@@ -105,7 +107,7 @@ export default function Greeter() {
     if (join?.step !== 'qr' || !info) return;
     const t = setInterval(async () => {
       try {
-        const d = await api(`/api/lookup?plate=${info.plate}`);
+        const d = await api(`/api/lookup?plate=${encodeURIComponent(info.plate)}`);
         if (d.status === 'member') {
           setInfo(d);
           setPkg(d.membership?.covers || d.packages[0]?.name);
@@ -137,12 +139,17 @@ export default function Greeter() {
             <div className="platebox">
               <input
                 ref={inputRef} className="platein" value={plate} autoFocus
-                onChange={(e) => setPlate(e.target.value.toUpperCase())}
-                placeholder="ABC 123" aria-label="License plate" autoComplete="off" autoCapitalize="characters" spellCheck="false" maxLength={9}
+                onChange={(e) => setPlate(cleanPlate(e.target.value, state))}
+                placeholder="ABC1234" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
               />
+              <select className="platestate" value={state} aria-label="Plate state"
+                onChange={(e) => { setState(e.target.value); setPlate((p) => cleanPlate(p, e.target.value)); setInfo(null); }}>
+                {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
             </div>
+            <p className="lbl" style={{ margin: '6px 2px 0', textAlign: 'right' }}>{plate.length}/{maxLen(state)} characters · {state}</p>
             <div className="row2">
-              <button className="go" type="submit" disabled={busy || norm(plate).length < 2}>Look up</button>
+              <button className="go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>Look up</button>
               <button className="ghost" type="button" onClick={clear}>Clear</button>
             </div>
           </form>

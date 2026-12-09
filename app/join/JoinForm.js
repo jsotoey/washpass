@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import './join.css';
+import { plateKey, showPlate } from '../../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const ordinal = (n) => { if (!n) return 'same day'; const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -12,7 +13,7 @@ function billing() {
   const nd = Math.min(d, new Date(Date.UTC(ny, nm, 0)).getUTCDate());
   return { billingDay: d, nextCharge: `${ny}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}` };
 }
-const fmt = (p) => (p && p.length > 3 ? p.slice(0, 3) + ' ' + p.slice(3) : p);
+const fmt = (p) => showPlate(p);
 const SDK = {
   production: 'https://checkout.clover.com/sdk.js',
   sandbox: 'https://checkout.sandbox.dev.clover.com/sdk.js',
@@ -34,7 +35,7 @@ function loadScript(src) {
 }
 
 export default function JoinForm({ plate: rawPlate, planId: startPlan }) {
-  const plate = String(rawPlate).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const plate = rawPlate ? plateKey(rawPlate) : '';
   const [cfg, setCfg] = useState(null);
   const [planId, setPlanId] = useState(startPlan);
   const [name, setName] = useState('');

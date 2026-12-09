@@ -1,4 +1,5 @@
 import * as clover from '../../../lib/clover';
+import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
 import { ok, fail } from '../../../lib/api';
 
@@ -29,8 +30,8 @@ export async function GET(req) {
 export async function POST(req) {
   try {
     const b = await req.json();
-    const plate = clover.normPlate(b.plate);
-    if (plate.length < 2) return ok({ error: 'Missing plate' });
+    const plate = plateKey(b.plate, b.state);
+    if (splitKey(plate).plate.length < 2) return ok({ error: 'Missing plate' });
     if (!b.consent) return ok({ error: 'Please agree to the monthly charge' });
     if (!clover.isLive()) return ok(demo.join({ plate, planId: b.planId, name: b.name }));
     if (!b.token) return ok({ error: 'Card was not captured. Try again.' });

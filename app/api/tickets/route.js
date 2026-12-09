@@ -1,4 +1,5 @@
 import * as clover from '../../../lib/clover';
+import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
 import { ok, fail, staffOnly } from '../../../lib/api';
 
@@ -21,8 +22,8 @@ export async function POST(req) {
   if (denied) return denied;
   try {
     const body = await req.json();
-    const plate = clover.normPlate(body.plate);
-    if (plate.length < 2) return ok({ error: 'Enter a plate' });
+    const plate = plateKey(body.plate, body.state);
+    if (splitKey(plate).plate.length < 2) return ok({ error: 'Enter a plate' });
     const args = { plate, packageName: body.packageName };
     return ok(clover.isLive() ? await clover.createTicket(args) : demo.createTicket(args));
   } catch (e) {

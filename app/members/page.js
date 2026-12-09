@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { showPlate } from '../../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
-const fmt = (p) => (p && p.length > 3 ? p.slice(0, 3) + ' ' + p.slice(3) : p || '');
+const fmt = (p) => showPlate(p);
 const day = (iso) => (iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
 
 export default function Members() {
