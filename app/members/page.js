@@ -14,8 +14,11 @@ export default function Members() {
 
   async function load(p) {
     setErr('');
-    const res = await fetch('/api/members', { headers: { 'x-staff-pin': p ?? (localStorage.getItem('wp_pin') || '') } });
-    const j = await res.json();
+    let res, j;
+    try {
+      res = await fetch('/api/members', { headers: { 'x-staff-pin': p ?? (localStorage.getItem('wp_pin') || '') } });
+      j = await res.json();
+    } catch { setErr('Couldn\'t reach Clover. Try again.'); return; }
     if (res.status === 401) { setErr('Enter the staff PIN.'); return; }
     if (j.error) { setErr(j.error); return; }
     setRows(j.members);
@@ -37,6 +40,7 @@ export default function Members() {
             <button className="go" type="submit" style={{ marginTop: 10 }}>Open</button>
           </form>
         )}
+        {!rows && !err && <div className="card" style={{ color: '#667' }}>Loading members from Clover…</div>}
         {rows && (
           <div className="card">
             <h2 className="cond" style={{ margin: '0 0 4px' }}>{active.length} active · {money(monthly)}/month</h2>
