@@ -17,3 +17,7 @@
 .j-done { text-align: center; }
 .j-done h1 { font-size: 40px; margin: 6px 0; }
 .check { width: 64px; height: 64px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 36px; display: grid; place-items: center; margin: 8px auto 0; }
+
+.j-renew { margin: 14px 0 6px; padding: 12px 14px; border-radius: 12px; background: #eef6ff; border: 1px solid #cfe3ff; text-align: left; }
+.j-renew b { display: block; font-size: 17px; margin-bottom: 4px; }
+.j-renew span { font-size: 14px; color: #4a5568; }

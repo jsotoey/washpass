@@ -3,6 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 import './join.css';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
+const ordinal = (n) => { if (!n) return 'same day'; const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const longDate = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : 'next month');
+// Same rule as the server: today's New York date, same day next month (clamped to month end)
+function billing() {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()).split('-').map(Number);
+  const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+  const nd = Math.min(d, new Date(Date.UTC(ny, nm, 0)).getUTCDate());
+  return { billingDay: d, nextCharge: `${ny}-${String(nm).padStart(2, '0')}-${String(nd).padStart(2, '0')}` };
+}
 const fmt = (p) => (p && p.length > 3 ? p.slice(0, 3) + ' ' + p.slice(3) : p);
 const SDK = {
   production: 'https://checkout.clover.com/sdk.js',
@@ -31,6 +40,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [consent, setConsent] = useState(false);
+  const bill = billing();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [done, setDone] = useState(null);
@@ -103,7 +113,13 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan }) {
           <div className="check" aria-hidden="true">✓</div>
           <h1 className="cond">You&apos;re in</h1>
           <p className="j-plate cond">{fmt(plate)}</p>
-          <p>{done.plan} · {money(done.amount)} charged today, then monthly. Today&apos;s wash is covered.</p>
+          <p>{done.plan} · {money(done.amount)} charged today. Today&apos;s wash is covered.</p>
+          {!done.subscriptionError && done.nextCharge && (
+            <div className="j-renew">
+              <b>Next charge: {money(done.amount)} on {longDate(done.nextCharge)}</b>
+              <span>Then on the {ordinal(done.billingDay)} of every month, to the card you just used. Cancel anytime at the wash.</span>
+            </div>
+          )}
           {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
           {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
           <p className="lbl">Show this screen to the greeter if asked.</p>
@@ -147,8 +163,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan }) {
         <label className="j-consent">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>
-            I authorize {cfg?.business || 'the wash'} to save this card with Clover and charge {plan ? money(plan.amount) : 'the plan price'} today
-            and every month until I cancel. Membership covers one car: {fmt(plate)}.
+            I authorize {cfg?.business || 'the wash'} to save this card with Clover and charge {plan ? money(plan.amount) : 'the plan price'} today,
+            then on the {ordinal(bill.billingDay)} of every month (next charge {longDate(bill.nextCharge)}) until I cancel.
+            Membership covers one car: {fmt(plate)}.
           </span>
         </label>
 
