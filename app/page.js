@@ -309,7 +309,7 @@ export default function Greeter() {
               )}
               {['regular', 'new', 'payfail'].includes(info.status) && info.visitsToday?.length > 0 && (
                 <div className="alert" style={{ background: '#fff8e1', borderColor: '#f2d27a' }}>
-                  <b>Already here today at {clock(info.visitsToday[0].time)}</b>
+                  <b>Last visit: today at {clock(info.visitsToday[0].time)}</b>
                 </div>
               )}
               {info.status === 'payfail' && (
