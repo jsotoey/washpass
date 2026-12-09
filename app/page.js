@@ -29,7 +29,7 @@ function price(info, pkgName) {
     return { due, note: due > 0 ? `Upgrade from ${info.membership.covers}` : 'Member wash' };
   }
   if (info.punches >= 10) return { due: 0, note: '11th wash free' };
-  return { due: pkg.price, note: info.status === 'pastdue' ? 'Past due: regular price' : `Punch ${info.punches + 1} of 10` };
+  return { due: pkg.price, note: info.status === 'pastdue' ? 'Past due: regular price' : `Punch ${Math.min(10, info.punches + (info.pendingPunches || 0) + 1)} of 10` };
 }
 
 export default function Greeter() {
@@ -239,9 +239,9 @@ export default function Greeter() {
               {(info.status === 'regular' || info.status === 'new') && (
                 <>
                   <p className="who">{info.status === 'new' ? 'First visit. Clover saves this plate as a customer on the first ticket.' : (info.customer?.name || 'Regular customer')}</p>
-                  <p className="lbl">Loyalty: {Math.min(info.punches, 10)} of 10 paid washes{info.punches >= 10 ? ', this one is free' : ''}</p>
+                  <p className="lbl">Loyalty: {Math.min(info.punches, 10)} of 10 paid washes{info.pendingPunches ? ` + ${info.pendingPunches} today, counts once paid` : ''}{info.punches >= 10 ? ', this one is free' : ''}</p>
                   <div className="punch">
-                    {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : ''} />)}
+                    {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : i < info.punches + (info.pendingPunches || 0) ? 'pend' : ''} />)}
                     <span className="free" title="11th wash free" />
                   </div>
                 </>
@@ -314,7 +314,7 @@ export default function Greeter() {
                     {detail.customer.membership.nextCharge && (<><dt>Next charge</dt><dd>{new Date(detail.customer.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</dd></>)}
                     <dt>Member washes today</dt><dd>{detail.customer.dailyLimit > 0 ? `${detail.customer.memberWashesToday} of ${detail.customer.dailyLimit}` : 'Unlimited'}</dd>
                   </>)}
-                  {!detail.customer?.membership && (<><dt>Loyalty</dt><dd>{detail.customer?.punches ?? 0} of 10 paid washes</dd></>)}
+                  {!detail.customer?.membership && (<><dt>Loyalty</dt><dd>{(detail.customer?.punches ?? 0) + (detail.customer?.pendingPunches ?? 0)} of 10{detail.customer?.pendingPunches ? ` (${detail.customer.pendingPunches} counts once paid)` : ''}</dd></>)}
                   <dt>Visits today</dt><dd>{detail.customer?.visitsToday ?? 0}</dd>
                 </dl>
 
