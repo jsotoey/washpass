@@ -69,6 +69,7 @@ export default function Greeter() {
   // On the iPad the plate box uses the big keypad below instead of the
   // iPad keyboard (no switching between letters and numbers).
   const [touch, setTouch] = useState(false);
+  const [kpOpen, setKpOpen] = useState(false); // keypad pops up when the plate box is tapped
   useEffect(() => { setTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
   const press = (k) => {
     lastTap.current = Date.now();
@@ -250,6 +251,7 @@ export default function Greeter() {
   async function lookup(p = plate) {
     setSlip((s) => (s && s.plate !== plateKey(p, state) ? null : s));
     if (cleanPlate(p, state).length < 2) return;
+    setKpOpen(false);
     const q = encodeURIComponent(plateKey(p, state));
     setBusy(true); setErr('');
     try {
@@ -279,6 +281,7 @@ export default function Greeter() {
 
   function clear() {
     setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false);
+    if (touch) setKpOpen(true);
     setTimeout(() => inputRef.current?.focus(), 50);
   }
 
@@ -344,6 +347,7 @@ export default function Greeter() {
             <div className="platebox">
               <input
                 ref={inputRef} className="platein" value={plate} autoFocus inputMode={touch ? 'none' : 'text'}
+                onClick={() => touch && setKpOpen(true)}
                 onChange={(e) => setPlate(cleanPlate(e.target.value, state))}
                 placeholder="ABC1234" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
               />
@@ -352,7 +356,10 @@ export default function Greeter() {
                 {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
-            {touch && (
+            {touch && !kpOpen && (
+              <button type="button" className="linkbtn" style={{ marginTop: 6 }} onClick={() => setKpOpen(true)}>Show keypad</button>
+            )}
+            {touch && kpOpen && (
               <div className="kp" aria-label="Plate keypad">
                 {['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => (
                   <div className="kp-row" key={row}>
@@ -360,6 +367,7 @@ export default function Greeter() {
                       <button type="button" key={k} onClick={() => press(k)} disabled={plate.length >= maxLen(state)}>{k}</button>
                     ))}
                     {row === 'ZXCVBNM' && <button type="button" className="kp-del" onClick={() => press('DEL')} aria-label="Delete" disabled={false}>⌫</button>}
+                    {row === 'ZXCVBNM' && <button type="button" className="kp-del" onClick={() => setKpOpen(false)} aria-label="Hide keypad" disabled={false}>▾</button>}
                   </div>
                 ))}
               </div>
@@ -380,10 +388,9 @@ export default function Greeter() {
           {err && <div className="err">{err}</div>}
         </section>
 
+        {info && (
         <section className="card" aria-live="polite">
-          {!info ? (
-            <div className="empty"><div><div className="cond" style={{ fontSize: 28, color: 'var(--ink)' }}>Ready for the next car</div>Type a plate to check it in.</div></div>
-          ) : (
+          {(
             <>
               <div className="head">
                 <div className="bigplate cond">{fmt(info.plate)}</div>
@@ -496,10 +503,31 @@ export default function Greeter() {
             </>
           )}
         </section>
+        )}
 
         <section className="card" style={{ gridColumn: '1 / -1' }}>
-          <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today&apos;s tickets in Clover</h2>
-          <div className="list">
+          <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today in Clover</h2>
+          {(() => {
+            const members = tickets.filter((t) => t.tag === 'MEMBER');
+            return (
+              <details className="fold">
+                <summary>Members checked in today <b>{new Set(members.map((t) => t.plate)).size}</b></summary>
+                <div className="list" style={{ marginTop: 8 }}>
+                  {members.length === 0 && <p className="lbl">No members yet today.</p>}
+                  {members.map((t) => (
+                    <div className="trow" key={`m${t.id}`} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
+                      <span className="p">{fmt(t.plate)}</span>
+                      <span>Member wash <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                      <span className="tpaid">No charge</span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            );
+          })()}
+          <details className="fold" open>
+            <summary>All tickets today <b>{tickets.length}</b></summary>
+          <div className="list" style={{ marginTop: 8 }}>
             {tickets.length === 0 && <p className="lbl">No tickets yet today.</p>}
             {tickets.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
@@ -509,6 +537,7 @@ export default function Greeter() {
               </div>
             ))}
           </div>
+          </details>
         </section>
       </div>
 

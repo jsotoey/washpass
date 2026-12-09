@@ -121,9 +121,9 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .modal.lockscreen { background: #0c2236; }
 
 /* Plate keypad (iPad): letters and numbers on one screen */
-.kp { display: grid; gap: 6px; margin-top: 10px; user-select: none; -webkit-user-select: none; }
-.kp-row { display: flex; gap: 6px; justify-content: center; }
-.kp-row button { flex: 1; max-width: 64px; min-height: 52px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; font: 700 24px 'Barlow Condensed', sans-serif; color: var(--ink); touch-action: manipulation; }
+.kp { display: grid; gap: 4px; margin-top: 8px; user-select: none; -webkit-user-select: none; }
+.kp-row { display: flex; gap: 4px; justify-content: center; }
+.kp-row button { flex: 1; max-width: 64px; min-height: 40px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: 700 20px 'Barlow Condensed', sans-serif; color: var(--ink); touch-action: manipulation; }
 .kp-row button:active { background: #e9f6c8; border-color: var(--ink); }
 .kp-row button:disabled { opacity: .4; }
 .kp-row .kp-del { flex: 1.6; max-width: 100px; background: var(--plate); font-size: 22px; }
@@ -135,3 +135,11 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .insight.pitch { background: #eef7e1; border-color: #cfe7a8; }
 .care { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff8e1; border: 1px solid #f2d27a; border-radius: 12px; padding: 8px 12px; margin: 0 0 6px; }
 .care .linkbtn { padding: 0; flex: none; }
+
+/* Collapsible lists (members today, all tickets) */
+.fold { border-top: 1px solid var(--line); padding: 8px 0; }
+.fold summary { cursor: pointer; font-weight: 600; display: flex; gap: 8px; align-items: center; list-style: none; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary::before { content: '▸'; color: var(--muted, #64748b); }
+.fold[open] summary::before { content: '▾'; }
+.fold summary b { background: #eef2f7; border-radius: 999px; padding: 0 10px; font-size: 14px; }
