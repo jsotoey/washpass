@@ -14,6 +14,7 @@ function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
 function price(info, pkgName) {
   const pkg = info.packages.find((p) => p.name === pkgName) || info.packages[0];
   if (!pkg) return { due: 0, note: '' };
+  if (info.status === 'member' && info.memberWashUsed) return { due: pkg.price, note: 'Member wash already used today: regular price' };
   if (info.status === 'member') {
     const cov = info.packages.find((p) => p.name === info.membership?.covers);
     const credit = Math.min(pkg.price, cov ? cov.price : pkg.price);
@@ -124,6 +125,7 @@ export default function Greeter() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
           {live === true && <span className="tag">Live on Clover</span>}
+          <a href="/members" style={{ color: '#b9cadb', fontSize: 14, marginRight: 12 }}>Members</a>
           <a href="/setup" style={{ color: '#b9cadb', fontSize: 14 }}>Setup</a>
         </div>
       </div>
@@ -161,6 +163,12 @@ export default function Greeter() {
               </div>
               {info.status === 'member' && (
                 <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName} · covers {info.membership.covers}{info.membership.nextCharge ? ` · next charge ${new Date(String(info.membership.nextCharge).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}</p>
+              )}
+              {info.visitsToday?.length > 0 && (
+                <div className="alert" style={info.memberWashUsed ? {} : { background: '#fff8e1', borderColor: '#f2d27a' }}>
+                  <b>Already here today at {new Date(Number(info.visitsToday[0].time)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</b>
+                  {info.memberWashUsed ? ' Member wash used. Another wash today is regular price.' : ''}
+                </div>
               )}
               {info.status === 'pastdue' && (
                 <>

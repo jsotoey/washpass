@@ -1,0 +1,64 @@
+'use client';
+import { useEffect, useState } from 'react';
+
+const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
+const fmt = (p) => (p && p.length > 3 ? p.slice(0, 3) + ' ' + p.slice(3) : p || '');
+const day = (iso) => (iso ? new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '');
+
+export default function Members() {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const [pin, setPin] = useState('');
+  const [q, setQ] = useState('');
+
+  async function load(p) {
+    setErr('');
+    const res = await fetch('/api/members', { headers: { 'x-staff-pin': p ?? (localStorage.getItem('wp_pin') || '') } });
+    const j = await res.json();
+    if (res.status === 401) { setErr('Enter the staff PIN.'); return; }
+    if (j.error) { setErr(j.error); return; }
+    setRows(j.members);
+  }
+  useEffect(() => { load(); }, []);
+
+  const shown = (rows || []).filter((r) => !q || (r.plate + ' ' + r.name).toUpperCase().includes(q.toUpperCase().replace(/\s/g, '')) || r.name.toUpperCase().includes(q.toUpperCase()));
+  const active = (rows || []).filter((r) => r.status === 'ACTIVE');
+  const monthly = active.reduce((t, r) => t + (r.amount || 0), 0);
+
+  return (
+    <>
+      <div className="bar"><div className="brand cond"><i />Members</div><a href="/" style={{ color: '#b9cadb' }}>Back to greeter</a></div>
+      <main style={{ maxWidth: 900, margin: '0 auto', padding: 16 }}>
+        {err && (
+          <form className="card" onSubmit={(e) => { e.preventDefault(); localStorage.setItem('wp_pin', pin); load(pin); }}>
+            <p className="err">{err}</p>
+            <input className="field" type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} aria-label="Staff PIN" />
+            <button className="go" type="submit" style={{ marginTop: 10 }}>Open</button>
+          </form>
+        )}
+        {rows && (
+          <div className="card">
+            <h2 className="cond" style={{ margin: '0 0 4px' }}>{active.length} active · {money(monthly)}/month</h2>
+            <input className="field" placeholder="Search plate or name" value={q} onChange={(e) => setQ(e.target.value)} style={{ margin: '10px 0' }} />
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
+              <thead><tr style={{ textAlign: 'left', color: '#667' }}><th>Plate</th><th>Name</th><th>Plan</th><th>Joined</th><th>Next charge</th><th>Status</th></tr></thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.subscriptionId} style={{ borderTop: '1px solid #e3e8ef' }}>
+                    <td className="cond" style={{ padding: '8px 4px', fontSize: 18 }}>{fmt(r.plate)}</td>
+                    <td>{r.name}</td>
+                    <td>{r.plan} · {money(r.amount)}</td>
+                    <td>{day(r.joined)}</td>
+                    <td>{r.status === 'ACTIVE' ? day(r.nextCharge) : ''}</td>
+                    <td style={{ color: r.status === 'ACTIVE' ? 'var(--ok)' : 'var(--bad)' }}>{r.status.toLowerCase()}</td>
+                  </tr>
+                ))}
+                {shown.length === 0 && <tr><td colSpan={6} style={{ padding: 12, color: '#667' }}>No members yet.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </main>
+    </>
+  );
+}
