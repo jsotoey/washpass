@@ -281,7 +281,7 @@ export default function Greeter() {
     try {
       const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size }) });
       setSlip({ plate: d.plate, pkg: d.size && d.size !== 'Car' ? `${d.package} · ${d.size}` : d.package, due: d.due, tag: d.tag, time: Date.now(), care: info.careNote || null, note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
-      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size ? ` (${d.size})` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
+      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
     } catch (e) {
