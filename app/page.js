@@ -53,7 +53,7 @@ export default function Greeter() {
   const say = (m) => {
     setToast(m);
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(''), 4000);
+    toastTimer.current = setTimeout(() => setToast(''), 8000);
   };
 
   const loadTickets = useCallback(async () => {
@@ -82,7 +82,7 @@ export default function Greeter() {
     setBusy(true); setErr('');
     try {
       const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg }) });
-      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Slip printing.' : 'Not printed: ' + (d.printError || '')}`);
+      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
