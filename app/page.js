@@ -62,7 +62,7 @@ export default function Greeter() {
 
   useEffect(() => {
     loadTickets();
-    const t = setInterval(loadTickets, 15000);
+    const t = setInterval(loadTickets, 30000);
     return () => clearInterval(t);
   }, [loadTickets]);
 
