@@ -677,7 +677,7 @@ export default function Greeter() {
             {detail.id && (() => {
               const c = detail.customer || {};
               const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free loyalty wash' : 'Paid wash';
-              const state = detail.paid ? 'paid' : detail.total === 0 ? 'free' : detail.paymentsHidden ? 'unknown' : 'open';
+              const state = detail.paid ? 'paid' : detail.total === 0 && !detail.beforeTax ? 'free' : detail.paymentsHidden ? 'unknown' : 'open';
               return (
                 <>
                   <header className="ds-head">
@@ -711,7 +711,11 @@ export default function Greeter() {
                     {detail.discounts.map((d, i) => (
                       <div className="kv disc" key={'d' + i}><span>{d.name}</span><b>{d.amount != null ? `−${money(Math.abs(d.amount))}` : `−${d.percentage}%`}</b></div>
                     ))}
-                    <div className="kv tot"><span>Total with tax</span><b>{money(detail.total)}</b></div>
+                    {detail.total ? (
+                      <div className="kv tot"><span>Total with tax</span><b>{money(detail.total)}</b></div>
+                    ) : (
+                      <div className="kv tot"><span>Due before tax</span><b>{money(detail.beforeTax || 0)}</b></div>
+                    )}
                   </section>
 
                   <section className="ds-card">
