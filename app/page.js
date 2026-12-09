@@ -8,7 +8,7 @@ const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
 const clock = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car' };
+const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car', unknown: 'Check failed' };
 
 function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } }
 function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
@@ -16,6 +16,7 @@ function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
 function price(info, pkgName) {
   const pkg = info.packages.find((p) => p.name === pkgName) || info.packages[0];
   if (!pkg) return { due: 0, note: '' };
+  if (info.status === 'unknown') return { due: pkg.price, note: 'Membership not checked: regular price' };
   if (info.status === 'member' && info.memberWashUsed) return { due: pkg.price, note: 'Regular price: member wash used today' };
   if (info.status === 'member') {
     const cov = info.packages.find((p) => p.name === info.membership?.covers);
@@ -93,7 +94,10 @@ export default function Greeter() {
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
-    } catch (e) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) {
+      if (/Daily limit/.test(e.message)) { setInfo((i) => ({ ...i, memberWashUsed: true })); setBlocked(true); }
+      else setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, ''));
+    } finally { setBusy(false); }
   }
 
   function clear() {
@@ -176,6 +180,9 @@ export default function Greeter() {
               {info.status === 'member' && (
                 <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName} · covers {info.membership.covers}{info.membership.nextCharge ? ` · next charge ${new Date(String(info.membership.nextCharge).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}</p>
               )}
+              {info.status === 'unknown' && (
+                <div className="alert"><b>Couldn&apos;t reach Clover to check membership.</b> Tap Look up again. If it keeps failing, charge regular price.</div>
+              )}
               {info.status === 'member' && (
                 <div className={`usage ${info.memberWashUsed ? 'used' : ''}`}>
                   <span>Member washes today</span>
@@ -185,7 +192,7 @@ export default function Greeter() {
               {info.status === 'member' && info.memberWashUsed && payFull && (
                 <div className="alert"><b>Charging regular price.</b> Today&apos;s member wash is already used.</div>
               )}
-              {info.status !== 'member' && info.visitsToday?.length > 0 && (
+              {['regular', 'new', 'pastdue'].includes(info.status) && info.visitsToday?.length > 0 && (
                 <div className="alert" style={{ background: '#fff8e1', borderColor: '#f2d27a' }}>
                   <b>Already here today at {clock(info.visitsToday[0].time)}</b>
                 </div>
@@ -216,10 +223,16 @@ export default function Greeter() {
               </div>
               <div className="total"><span>{pr.note}</span><b className="cond">{money(pr.due)}</b></div>
               <div className="acts">
-                <button className="go" type="button" disabled={busy || (info.memberWashUsed && !payFull)} onClick={startTicket}>
-                  {info.memberWashUsed && !payFull ? 'Member wash used today' : 'Start ticket'}
-                </button>
-                {info.status !== 'member' && (
+                {(info.memberWashUsed || info.status === 'unknown') && !payFull ? (
+                  <button className="warnbtn" type="button" disabled={busy} onClick={() => setPayFull(true)}>
+                    Charge regular price instead
+                  </button>
+                ) : (
+                  <button className="go" type="button" disabled={busy} onClick={startTicket}>
+                    {payFull ? `Start ticket at regular price` : 'Start ticket'}
+                  </button>
+                )}
+                {!['member', 'unknown'].includes(info.status) && (
                   <button className={info.status === 'pastdue' ? 'warnbtn' : 'ghost'} type="button" onClick={() => setJoin({ step: 'plan' })}>
                     {info.status === 'pastdue' ? 'Re-join' : 'Join'}
                   </button>

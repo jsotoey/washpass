@@ -49,3 +49,4 @@
 .stop-count { font-size: 64px; font-weight: 700; color: #c62828; line-height: 1; margin-top: 8px; }
 .stop-lbl { margin: 4px 0 10px; color: #4a5568; }
 .stop-note { margin: 0 0 16px; color: #667; font-size: 14px; }
+.badge.unknown { background: #f5a524; color: #1a1a1a; }
