@@ -294,7 +294,7 @@ export default function Greeter() {
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setDetail(null)}>
           <div className="sheet det">
             {detail.loading && <p>Loading ticket…</p>}
-            {detail.error && <p className="err">{detail.error}</p>}
+            {detail.error && (<><p className="err">{detail.error.replace(/^[^:]+ failed \(\d+\): /, '')}</p><button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setDetail(null)}>Close</button></>)}
             {detail.id && (
               <>
                 <div className="det-top">
