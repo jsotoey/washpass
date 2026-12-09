@@ -18,6 +18,10 @@
 .pk button { background: var(--plate); border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px 6px; min-height: 74px; }
 .pk button[aria-pressed='true'] { border-color: var(--ink); background: #e9f6c8; }
 .pk small { font-weight: 500; color: var(--mute); }
+.sz { display: flex; gap: 8px; margin: 6px 0 12px; }
+.sz button { flex: 1; background: var(--plate); border: 2px solid transparent; padding: 10px 6px; font-weight: 600; }
+.sz button[aria-pressed='true'] { border-color: var(--ink); background: #e9f6c8; }
+.sz small { font-weight: 500; color: var(--mute); }
 .total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 12px; }
 .total b { font-size: 30px; white-space: nowrap; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }

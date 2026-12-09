@@ -51,6 +51,7 @@ export default function Greeter() {
   const [payFull, setPayFull] = useState(false);
   const [info, setInfo] = useState(null);
   const [pkg, setPkg] = useState('');
+  const [size, setSize] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
@@ -226,6 +227,7 @@ export default function Greeter() {
       setInfo(d); setPlate(cleanPlate(find.to, state)); setFind(null);
       setBlocked(Boolean(d.memberWashUsed)); setPayFull(false);
       setPkg((d.status === 'member' ? d.membership?.covers : null) || d.packages[0]?.name || '');
+      setSize(d.sizes?.[0]?.id || null);
       say(`Moved ${fmt(from)} to ${fmt(to)}. Membership, loyalty and history came with it.`);
     } catch (er) { setFind((f) => ({ ...f, busy: false, err: er.message.replace(/^[^:]+ failed \(\d+\): /, '') })); }
   }
@@ -270,15 +272,16 @@ export default function Greeter() {
       const free = d.status !== 'member' && d.punches >= (d.loyaltyWashes || 10) ? d.freeCovers?.name : null;
       const cov = d.status === 'member' ? d.membership?.covers : free;
       setPkg(cov || d.packages[0]?.name || '');
+      setSize(d.sizes?.[0]?.id || null);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
   async function startTicket() {
     setBusy(true); setErr('');
     try {
-      const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull }) });
-      setSlip({ plate: d.plate, pkg: d.package, due: d.due, tag: d.tag, time: Date.now(), care: info.careNote || null, note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
-      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
+      const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size }) });
+      setSlip({ plate: d.plate, pkg: d.size && d.size !== 'Car' ? `${d.package} · ${d.size}` : d.package, due: d.due, tag: d.tag, time: Date.now(), care: info.careNote || null, note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
+      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size ? ` (${d.size})` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
     } catch (e) {
@@ -318,7 +321,9 @@ export default function Greeter() {
     return () => clearInterval(t);
   }, [join?.step, info, api]);
 
-  const pr = info ? price(info, pkg) : null;
+  const pr0 = info ? price(info, pkg) : null;
+  const sz = info?.sizes?.find((z) => z.id === size) || null;
+  const pr = pr0 && sz?.price ? { due: pr0.due + sz.price, note: `${pr0.note} + ${sz.name} ${money(sz.price)}` } : pr0;
 
   return (
     <>
@@ -483,6 +488,18 @@ export default function Greeter() {
                   );
                 })}
               </div>
+              {info.sizes?.length > 0 && (
+                <>
+                  <p className="lbl">Vehicle</p>
+                  <div className="sz">
+                    {info.sizes.map((z) => (
+                      <button key={z.id} type="button" aria-pressed={z.id === size} onClick={() => setSize(z.id)}>
+                        {z.name}{z.price ? <small> +{money(z.price)}</small> : null}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
               <div className="total"><span>{pr.note}</span><b className="cond">{money(pr.due)}</b></div>
               <div className="acts">
                 {(info.memberWashUsed || info.status === 'unknown') && !payFull ? (
