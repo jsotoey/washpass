@@ -69,10 +69,8 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
         {expired ? <p className="err">This link has expired. Ask the greeter for a new one.</p> : (
           <>
             <p className="lbl">New card. It replaces the card on file for your monthly charge.</p>
-            <label className="j-f" style={{ display: 'block', marginBottom: 10 }}>
-              <span>Email for the receipt</span>
-              <input className="field" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" />
-            </label>
+            <label className="lbl" htmlFor="em" style={{ display: 'block' }}>Email for the receipt</label>
+            <input id="em" className="field" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" style={{ marginBottom: 12 }} />
             <div className="j-card">
               {FIELDS.map(([, id, label]) => (<div key={id} className={`j-f ${id}`}><span>{label}</span><div id={id} className="j-frame" /></div>))}
             </div>

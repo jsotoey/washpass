@@ -136,6 +136,7 @@ export default function Greeter() {
   }, [loadTickets]);
 
   async function lookup(p = plate) {
+    setSlip((s) => (s && s.plate !== plateKey(p, state) ? null : s));
     if (cleanPlate(p, state).length < 2) return;
     const q = encodeURIComponent(plateKey(p, state));
     setBusy(true); setErr('');
@@ -342,7 +343,7 @@ export default function Greeter() {
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
                 <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
-                <span className={t.paid ? 'tpaid' : 'topen'}>{t.paid ? 'Paid' : 'Not paid'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
+                <span className={t.paid || t.total === 0 ? 'tpaid' : 'topen'}>{t.paid ? 'Paid' : t.total === 0 ? 'No charge' : 'Not paid'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
               </div>
             ))}
           </div>
@@ -388,7 +389,7 @@ export default function Greeter() {
             {detail.id && (() => {
               const c = detail.customer || {};
               const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free 11th wash' : 'Paid wash';
-              const state = detail.paid ? 'paid' : detail.paymentsHidden ? 'unknown' : 'open';
+              const state = detail.paid ? 'paid' : detail.total === 0 ? 'free' : detail.paymentsHidden ? 'unknown' : 'open';
               return (
                 <>
                   <header className="ds-head">
@@ -396,7 +397,7 @@ export default function Greeter() {
                       <div className="ds-plate cond">{fmt(detail.plate)}</div>
                       <div className="ds-sub">{c.name || 'No name on file'} · {tagName} · {when(detail.created)}</div>
                     </div>
-                    <span className={`ds-pill ${state}`}>{state === 'paid' ? 'Paid' : state === 'open' ? 'Not paid' : 'Status hidden'}</span>
+                    <span className={`ds-pill ${state}`}>{state === 'paid' ? 'Paid' : state === 'free' ? 'No charge' : state === 'open' ? 'Not paid' : 'Status hidden'}</span>
                   </header>
 
                   <section className="ds-card">
@@ -435,6 +436,8 @@ export default function Greeter() {
                       <p className="lbl">Paid in Clover. Card details aren&apos;t shown because the API token can&apos;t read payments.</p>
                     ) : detail.paymentsHidden ? (
                       <p className="lbl">Can&apos;t see payments: the API token needs Payments read access.</p>
+                    ) : detail.total === 0 ? (
+                      <p className="lbl">Nothing to pay. Sandra closes it at the counter (add-ons like air fresheners still get charged).</p>
                     ) : (
                       <p className="lbl">Not paid yet. Sandra rings it up at the counter.</p>
                     )}

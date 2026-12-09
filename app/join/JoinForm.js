@@ -96,7 +96,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         body: JSON.stringify({ token, plate, planId, name, email, consent, exp, sig }),
       });
       const d = await res.json();
-      if (d.error) throw new Error(d.error);
+      if (d.error) throw new Error(String(d.error).replace(/^[^:]+ failed \(\d+\): /, ''));
       setDone(d);
     } catch (e2) {
       setErr(e2.message);
@@ -150,7 +150,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <label className="lbl" htmlFor="nm">Name</label>
         <input id="nm" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
         <label className="lbl" htmlFor="em" style={{ marginTop: 10, display: 'block' }}>Email for receipts</label>
-        <input id="em" className="field" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input id="em" className="field" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
 
         <p className="lbl" style={{ marginTop: 14 }}>Card</p>
         {cfg?.live ? (

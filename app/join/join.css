@@ -25,3 +25,5 @@
 .j-terms summary { cursor: pointer; font-weight: 600; color: #1a2b3c; }
 .j-terms ul { margin: 8px 0 0; padding-left: 18px; }
 .j-terms li { margin-bottom: 4px; }
+
+a.go { display: block; text-align: center; text-decoration: none; padding: 15px 18px; border-radius: 14px; font-weight: 700; font-size: 18px; color: #0c2236; }
