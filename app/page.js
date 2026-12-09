@@ -558,6 +558,7 @@ export default function Greeter() {
       {tool && info && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setTool(null)}>
           <div className="sheet">
+            <button type="button" className="sheet-x" onClick={() => setTool(null)} aria-label="Close">✕</button>
             {tool.kind === 'cancel' && (
               <>
                 <h3 className="cond" style={{ fontSize: 30, margin: '0 0 6px', color: 'var(--bad)' }}>Cancel membership?</h3>
@@ -612,6 +613,7 @@ export default function Greeter() {
       {find && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setFind(null)}>
           <div className="sheet ds">
+            <button type="button" className="sheet-x" onClick={() => setFind(null)} aria-label="Close">✕</button>
             <h3 className="cond" style={{ fontSize: 28, margin: '0 0 4px' }}>Find a customer</h3>
             <p className="lbl">Email, phone number or name. Members gave an email at sign-up.</p>
             <form onSubmit={runFind} className="row2" style={{ marginTop: 6 }}>
@@ -652,6 +654,7 @@ export default function Greeter() {
       {detail && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setDetail(null)}>
           <div className="sheet ds">
+            <button type="button" className="sheet-x" onClick={() => setDetail(null)} aria-label="Close">✕</button>
             {detail.loading && <p className="lbl">Loading ticket…</p>}
             {detail.error && (<><p className="err">{detail.error.replace(/^[^:]+ failed \(\d+\): /, '')}</p><button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setDetail(null)}>Close</button></>)}
             {detail.id && (() => {
@@ -723,6 +726,7 @@ export default function Greeter() {
       {join && info && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setJoin(null)}>
           <div className="sheet">
+            <button type="button" className="sheet-x" onClick={() => setJoin(null)} aria-label="Close">✕</button>
             {join.step === 'plan' && (
               <>
                 <h3 className="cond" style={{ fontSize: 28, margin: '0 0 4px' }}>Join for {fmt(info.plate)}</h3>

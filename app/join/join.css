@@ -32,3 +32,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .j-email { background: #f3f7ee; border: 1px solid #cfe7a8; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; display: grid; }
 .j-email b { font-size: 18px; word-break: break-all; }
 .linkbtn { background: none; border: 0; color: #1d4ed8; text-decoration: underline; font: inherit; font-weight: 600; cursor: pointer; }
+
+/* Kiosk (iPad) sign-up and card pages: always a way out */
+.kiosk-x { position: fixed; top: 12px; right: 12px; z-index: 50; background: #fff; border: 1px solid #d5dde8; border-radius: 999px; padding: 10px 16px; font-weight: 700; color: #334155; text-decoration: none; box-shadow: 0 2px 8px rgba(15,23,42,.12); }

@@ -70,6 +70,9 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
 
   return (
     <main className="j-wrap">
+      {kiosk && (
+        <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
+      )}
       <div className="j-top cond">{cfg?.business || 'Car Wash'} · Update card</div>
       <form className="card" onSubmit={submit}>
         <p className="lbl">Membership for</p>
