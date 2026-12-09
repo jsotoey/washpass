@@ -143,3 +143,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .fold summary::before { content: '▸'; color: var(--muted, #64748b); }
 .fold[open] summary::before { content: '▾'; }
 .fold summary b { background: #eef2f7; border-radius: 999px; padding: 0 10px; font-size: 14px; }
+
+/* Close the Not allowed popup and stay on the customer */
+.stop-close { position: absolute; top: 10px; right: 12px; width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 20px; color: #475569; cursor: pointer; }

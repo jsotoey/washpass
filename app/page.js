@@ -786,8 +786,10 @@ export default function Greeter() {
       )}
 
       {blocked && info && (
-        <div className="stop-back" role="alertdialog" aria-modal="true" aria-labelledby="stop-h">
-          <div className="stop">
+        <div className="stop-back" role="alertdialog" aria-modal="true" aria-labelledby="stop-h"
+          onClick={(e) => e.target === e.currentTarget && setBlocked(false)}>
+          <div className="stop" style={{ position: 'relative' }}>
+            <button type="button" className="stop-close" onClick={() => setBlocked(false)} aria-label="Close, back to this customer">✕</button>
             <div className="stop-x">✕</div>
             <h2 id="stop-h" className="cond">Not allowed</h2>
             <p className="stop-sub">Already washed today</p>
@@ -799,6 +801,7 @@ export default function Greeter() {
               <button className="ghost" type="button" onClick={clear}>Next car</button>
               <button className="warnbtn" type="button" onClick={() => { setPayFull(true); setBlocked(false); }}>Charge regular price</button>
             </div>
+            <button type="button" className="linkbtn" style={{ marginTop: 12 }} onClick={() => setBlocked(false)}>Back to {fmt(info.plate)} (update card, notes, plate)</button>
           </div>
         </div>
       )}
