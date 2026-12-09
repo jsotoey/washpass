@@ -277,17 +277,28 @@ export default function Greeter() {
   }
 
   async function startTicket() {
-    setBusy(true); setErr('');
+    // Clear the screen right away so the greeter can take the next car; the
+    // ticket finishes in the background (Clover re-checks every rule, ~5-8s).
+    // If it fails, the car comes back on screen with the reason.
+    const saved = { info, plate, pkg, size, payFull };
+    const body = JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size });
+    const care = info.careNote || null;
+    const note = info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}`;
+    setErr('');
+    say(`Sending ${fmt(info.plate)} to Clover…`);
+    clear();
     try {
-      const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size }) });
-      setSlip({ plate: d.plate, pkg: d.size && d.size !== 'Car' ? `${d.package} · ${d.size}` : d.package, due: d.due, tag: d.tag, time: Date.now(), care: info.careNote || null, note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
-      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
-      clear();
+      const d = await api('/api/tickets', { method: 'POST', body });
+      setSlip({ plate: d.plate, pkg: d.size && d.size !== 'Car' ? `${d.package} · ${d.size}` : d.package, due: d.due, tag: d.tag, time: Date.now(), care, note });
+      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
+      setInfo(saved.info); setPlate(saved.plate); setPkg(saved.pkg); setSize(saved.size); setPayFull(saved.payFull); setKpOpen(false);
       if (/Daily limit/.test(e.message)) { setInfo((i) => ({ ...i, memberWashUsed: true })); setBlocked(true); }
-      else setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, ''));
-    } finally { setBusy(false); }
+      const msg = e.message.replace(/^[^:]+ failed \(\d+\): /, '');
+      setErr(`Ticket for ${fmt(saved.info.plate)} didn't go through: ${msg}`);
+      say(`Ticket for ${fmt(saved.info.plate)} didn't go through. It's back on screen.`);
+    }
   }
 
   function clear() {
