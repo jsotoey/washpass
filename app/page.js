@@ -158,6 +158,31 @@ export default function Greeter() {
     } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
   }
 
+  // Talk to text for the car care note (Safari on iPad supports this; when
+  // it doesn't, the iPad keyboard's own mic button still works)
+  const rec = useRef(null);
+  const [listening, setListening] = useState(false);
+  const canTalk = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  function talk() {
+    if (listening) { rec.current?.stop(); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    const r = new SR();
+    r.lang = 'en-US'; r.interimResults = false; r.continuous = false;
+    r.onresult = (ev) => {
+      let said = Array.from(ev.results).map((x) => x[0].transcript).join(' ').trim();
+      if (!said) return;
+      said = said.charAt(0).toUpperCase() + said.slice(1);
+      if (!/[.!?]$/.test(said)) said += '.';
+      setTool((t) => (t ? { ...t, note: `${t.note ? `${t.note.trim()} ` : ''}${said}`.slice(0, 140) } : t));
+    };
+    r.onerror = () => setListening(false);
+    r.onend = () => setListening(false);
+    rec.current = r;
+    setListening(true);
+    r.start();
+  }
+
   async function saveNote() {
     setBusy(true); setErr('');
     try {
@@ -505,11 +530,18 @@ export default function Greeter() {
               <>
                 <h3 className="cond" style={{ fontSize: 28, margin: '0 0 6px' }}>Car care note · {fmt(info.plate)}</h3>
                 <p className="lbl">How they like their car. Shows on every visit and prints on the station slip for the crew.</p>
-                <textarea className="field" rows={3} maxLength={140} value={tool.note} autoFocus
+                <textarea className="field" rows={3} maxLength={140} value={tool.note} autoFocus spellCheck autoCorrect="on" autoCapitalize="sentences"
                   style={{ width: '100%', boxSizing: 'border-box', font: 'inherit', fontSize: 17, padding: 12, borderRadius: 12, resize: 'vertical' }}
                   onChange={(e) => setTool({ ...tool, note: e.target.value })}
                   placeholder="Extra attention on the center console. Don't open the trunk, it's full." aria-label="Car care note" />
-                <p className="lbl" style={{ textAlign: 'right', margin: '4px 0 0' }}>{tool.note.length}/140</p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                  {canTalk ? (
+                    <button type="button" className={listening ? 'warnbtn' : 'ghost'} onClick={talk} style={{ padding: '8px 14px' }}>
+                      {listening ? '■ Stop' : '🎤 Talk'}
+                    </button>
+                  ) : <span className="lbl">Tip: use the mic on the iPad keyboard to talk.</span>}
+                  <span className="lbl">{tool.note.length}/140</span>
+                </div>
                 {err && <p className="err">{err}</p>}
                 <div className="row2" style={{ marginTop: 10 }}>
                   <button className="ghost" type="button" onClick={() => setTool(null)}>Back</button>
