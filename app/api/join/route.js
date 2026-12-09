@@ -5,9 +5,13 @@ import { ok, fail } from '../../../lib/api';
 export const dynamic = 'force-dynamic';
 
 // Plans shown on the customer's sign-up page
-export async function GET() {
+export async function GET(req) {
   try {
     const plans = clover.isLive() ? await clover.getPlans() : demo.getPlans();
+    // ?probe=1: write the recurring API check to the server log (not to the page)
+    if (clover.isLive() && new URL(req.url).searchParams.get('probe') && plans[0]) {
+      console.log('RECURRING PROBE', plans[0].id, JSON.stringify(await clover.probeRecurring(plans[0].id), null, 1));
+    }
     const c = clover.cfg();
     return ok({
       plans,
