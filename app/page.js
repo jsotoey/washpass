@@ -260,7 +260,7 @@ export default function Greeter() {
                 placeholder="ABC1234" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
               />
               <select className="platestate" value={state} aria-label="Plate state"
-                onChange={(e) => { setState(e.target.value); setPlate((p) => cleanPlate(p, e.target.value)); setInfo(null); }}>
+                onChange={(e) => { setState(e.target.value); setPlate((p) => cleanPlate(p, e.target.value)); setInfo(null); setTimeout(() => inputRef.current?.focus(), 30); }}>
                 {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
