@@ -30,6 +30,8 @@ export async function GET(req) {
     const d = await clover.platform('/devices');
     return { devices: (d.elements || []).map((x) => ({ id: x.id, name: x.name || x.model, model: x.model, serial: x.serial })) };
   });
+  await check('customers', async () => { await clover.platform('/customers?limit=1'); return {}; });
+  await check('orders', async () => { await clover.platform('/orders?limit=1'); return {}; });
   await check('packages', async () => ({ packages: await clover.getPackages() }));
   await check('plans', async () => ({ plans: await clover.getPlans() }));
   return ok(out);
