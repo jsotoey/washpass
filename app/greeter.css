@@ -119,3 +119,19 @@
 a.go { display: block; text-align: center; text-decoration: none; padding: 15px 18px; border-radius: 14px; font-weight: 700; }
 .lockbtn { background: #ffffff22; color: #fff; border: 1px solid #ffffff44; border-radius: 999px; padding: 6px 14px; font-weight: 600; }
 .modal.lockscreen { background: #0c2236; }
+
+/* Plate keypad (iPad): letters and numbers on one screen */
+.kp { display: grid; gap: 6px; margin-top: 10px; user-select: none; -webkit-user-select: none; }
+.kp-row { display: flex; gap: 6px; justify-content: center; }
+.kp-row button { flex: 1; max-width: 64px; min-height: 52px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: #fff; font: 700 24px 'Barlow Condensed', sans-serif; color: var(--ink); touch-action: manipulation; }
+.kp-row button:active { background: #e9f6c8; border-color: var(--ink); }
+.kp-row button:disabled { opacity: .4; }
+.kp-row .kp-del { flex: 1.6; max-width: 100px; background: var(--plate); font-size: 22px; }
+.kp-row .kp-del:disabled { opacity: 1; }
+
+/* Regular-customer insight and car care notes */
+.insight { display: grid; gap: 2px; background: #f3f6fa; border: 1px solid #dfe6ef; border-radius: 12px; padding: 8px 12px; margin: 0 0 10px; }
+.insight span { color: #4a5568; font-size: 14px; }
+.insight.pitch { background: #eef7e1; border-color: #cfe7a8; }
+.care { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #fff8e1; border: 1px solid #f2d27a; border-radius: 12px; padding: 8px 12px; margin: 0 0 6px; }
+.care .linkbtn { padding: 0; flex: none; }

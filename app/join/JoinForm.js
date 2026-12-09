@@ -40,6 +40,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   const [planId, setPlanId] = useState(startPlan);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [consent, setConsent] = useState(false);
   const bill = billing();
   const [busy, setBusy] = useState(false);
@@ -93,7 +94,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
       const res = await fetch('/api/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, plate, planId, name, email, consent, exp, sig }),
+        body: JSON.stringify({ token, plate, planId, name, email, phone, consent, exp, sig }),
       });
       const d = await res.json();
       if (d.error) throw new Error(String(d.error).replace(/^[^:]+ failed \(\d+\): /, ''));
@@ -151,6 +152,8 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <input id="nm" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
         <label className="lbl" htmlFor="em" style={{ marginTop: 10, display: 'block' }}>Email for receipts</label>
         <input id="em" className="field" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <label className="lbl" htmlFor="ph" style={{ marginTop: 10, display: 'block' }}>Mobile (optional, helps us find you if you change cars)</label>
+        <input id="ph" className="field" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
 
         <p className="lbl" style={{ marginTop: 14 }}>Card</p>
         {cfg?.live ? (

@@ -6,6 +6,13 @@ import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPl
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
+// "3 days ago", "2 weeks ago", "4 months ago"
+function ago(t) {
+  const d = Math.max(1, Math.round((Date.now() - Number(t)) / 86400000));
+  if (d < 14) return `${d} day${d === 1 ? '' : 's'} ago`;
+  if (d < 60) return `${Math.round(d / 7)} weeks ago`;
+  return `${Math.round(d / 30)} months ago`;
+}
 const clock = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const day = (t) => new Date(Number(t)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' });
@@ -51,10 +58,23 @@ export default function Greeter() {
   const [live, setLive] = useState(null);
   const [needPin, setNeedPin] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [pinErr, setPinErr] = useState('');
+  const [pinShow, setPinShow] = useState(false);
+  const [pinBusy, setPinBusy] = useState(false);
   const [join, setJoin] = useState(null); // { step, planId, url, qr, done }
   const [wx, setWx] = useState(null);
   const [detail, setDetail] = useState(null); // ticket detail sheet
   const [tool, setTool] = useState(null); // cancel / change-plate sheet
+  const [find, setFind] = useState(null); // search by email, phone or name
+  // On the iPad the plate box uses the big keypad below instead of the
+  // iPad keyboard (no switching between letters and numbers).
+  const [touch, setTouch] = useState(false);
+  useEffect(() => { setTouch(window.matchMedia('(pointer: coarse)').matches); }, []);
+  const press = (k) => {
+    lastTap.current = Date.now();
+    if (k === 'DEL') setPlate((p) => p.slice(0, -1));
+    else setPlate((p) => cleanPlate(p + k, state));
+  };
   const [slip, setSlip] = useState(null); // last ticket, for AirPrint
   const [biz, setBiz] = useState('Car Wash');
   useEffect(() => { fetch('/api/join').then((r) => r.json()).then((d) => d.business && setBiz(d.business)).catch(() => {}); }, []);
@@ -78,7 +98,7 @@ export default function Greeter() {
   function lockNow() {
     try { localStorage.removeItem('wp_pin'); } catch {}
     setInfo(null); setPlate(''); setJoin(null); setDetail(null); setTool(null); setBlocked(false); setSlip(null);
-    setPinInput(''); setNeedPin(true);
+    setPinInput(''); setPinErr(''); setPinShow(false); setNeedPin(true);
   }
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': getPin() } }).then((r) => r.json())
@@ -138,6 +158,44 @@ export default function Greeter() {
     } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
   }
 
+  async function saveNote() {
+    setBusy(true); setErr('');
+    try {
+      const d = await api('/api/notes', { method: 'POST', body: JSON.stringify({ plate: info.plate, note: tool.note }) });
+      setInfo((i) => ({ ...i, careNote: d.careNote }));
+      setTool(null);
+      say(d.careNote ? 'Car care note saved. It prints on the next ticket.' : 'Car care note removed.');
+    } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
+  }
+
+  async function runFind(e) {
+    e?.preventDefault();
+    if (!find || find.q.trim().length < 3) return;
+    setFind((f) => ({ ...f, busy: true, err: '', results: null }));
+    try {
+      const d = await api(`/api/search?q=${encodeURIComponent(find.q.trim())}`);
+      setFind((f) => ({ ...f, busy: false, results: d.results }));
+    } catch (er) { setFind((f) => ({ ...f, busy: false, err: er.message.replace(/^[^:]+ failed \(\d+\): /, '') })); }
+  }
+
+  function openFound(key) {
+    const [pl, st] = key.split('-');
+    setState(st || HOME_STATE); setPlate(pl); setFind(null);
+    setTimeout(() => lookup(key), 30);
+  }
+
+  async function moveFound(from) {
+    const to = plateKey(find.to, state);
+    setFind((f) => ({ ...f, busy: true, err: '' }));
+    try {
+      const d = await api('/api/plate', { method: 'POST', body: JSON.stringify({ from, to }) });
+      setInfo(d); setPlate(cleanPlate(find.to, state)); setFind(null);
+      setBlocked(Boolean(d.memberWashUsed)); setPayFull(false);
+      setPkg((d.status === 'member' ? d.membership?.covers : null) || d.packages[0]?.name || '');
+      say(`Moved ${fmt(from)} to ${fmt(to)}. Membership, loyalty and history came with it.`);
+    } catch (er) { setFind((f) => ({ ...f, busy: false, err: er.message.replace(/^[^:]+ failed \(\d+\): /, '') })); }
+  }
+
   async function cardLink() {
     try {
       const d = await api(`/api/card?plate=${encodeURIComponent(info.plate)}`);
@@ -184,7 +242,7 @@ export default function Greeter() {
     setBusy(true); setErr('');
     try {
       const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull }) });
-      setSlip({ plate: d.plate, pkg: d.package, due: d.due, tag: d.tag, time: Date.now(), note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
+      setSlip({ plate: d.plate, pkg: d.package, due: d.due, tag: d.tag, time: Date.now(), care: info.careNote || null, note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}` });
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
@@ -260,7 +318,7 @@ export default function Greeter() {
           <form onSubmit={(e) => { e.preventDefault(); lookup(); }}>
             <div className="platebox">
               <input
-                ref={inputRef} className="platein" value={plate} autoFocus
+                ref={inputRef} className="platein" value={plate} autoFocus inputMode={touch ? 'none' : 'text'}
                 onChange={(e) => setPlate(cleanPlate(e.target.value, state))}
                 placeholder="ABC1234" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
               />
@@ -269,12 +327,28 @@ export default function Greeter() {
                 {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
+            {touch && (
+              <div className="kp" aria-label="Plate keypad">
+                {['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => (
+                  <div className="kp-row" key={row}>
+                    {row.split('').map((k) => (
+                      <button type="button" key={k} onClick={() => press(k)} disabled={plate.length >= maxLen(state)}>{k}</button>
+                    ))}
+                    {row === 'ZXCVBNM' && <button type="button" className="kp-del" onClick={() => press('DEL')} aria-label="Delete" disabled={false}>⌫</button>}
+                  </div>
+                ))}
+              </div>
+            )}
             <p className="lbl" style={{ margin: '6px 2px 0', textAlign: 'right' }}>{plate.length}/{maxLen(state)} characters · {state}{verifiedLimit(state) ? '' : ' (limit not set for this state yet)'}</p>
             <div className="row2">
               <button className="go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>Look up</button>
               <button className="ghost" type="button" onClick={clear}>Clear</button>
             </div>
           </form>
+          <button type="button" className="linkbtn" style={{ marginTop: 6 }}
+            onClick={() => setFind({ q: '', to: cleanPlate(plate, state), results: null, busy: false, err: '' })}>
+            New car or forgot the plate? Find them by email, phone or name
+          </button>
           {live === false && (
             <p className="lbl" style={{ marginTop: 14 }}>Sample plates: K42LMP (member), N19TRV (past due), Y77BKD (free wash due), or any new plate.</p>
           )}
@@ -336,6 +410,29 @@ export default function Greeter() {
                     <span className="free" title="Free wash" />
                   </div>
                 </>
+              )}
+              {info.status === 'regular' && info.history?.lastVisit && !(info.visitsToday?.length > 0) && (
+                <div className="insight">
+                  <b>Last visit: {new Date(info.history.lastVisit).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })} ({ago(info.history.lastVisit)})</b>
+                  {info.history.everyDays ? <span>Comes about every {info.history.everyDays} day{info.history.everyDays === 1 ? '' : 's'}{info.history.usual ? `, usually ${info.history.usual}` : ''}</span>
+                    : info.history.usual ? <span>Usually gets {info.history.usual}</span> : null}
+                </div>
+              )}
+              {info.status === 'regular' && info.history?.pitch && (
+                <div className="insight pitch">
+                  <b>Membership pitch</b>
+                  <span>Spends about {money(info.history.pitch.monthlySpend)} a month here. {info.history.pitch.planName} is {money(info.history.pitch.amount)}/mo{info.history.pitch.saves > 0 ? `, about ${money(info.history.pitch.saves)} a month less` : ' for unlimited washes'}.</span>
+                </div>
+              )}
+              {info.status !== 'unknown' && (
+                info.careNote ? (
+                  <div className="care">
+                    <span><b>Car care:</b> {info.careNote}</span>
+                    <button type="button" className="linkbtn" onClick={() => setTool({ kind: 'note', note: info.careNote, had: true })}>Edit</button>
+                  </div>
+                ) : (
+                  <button type="button" className="linkbtn" onClick={() => setTool({ kind: 'note', note: '' })}>+ Add car care note (how they like their car)</button>
+                )
               )}
               <p className="lbl" style={{ marginTop: 12 }}>Wash package</p>
               <div className="pk">
@@ -404,6 +501,22 @@ export default function Greeter() {
                 </div>
               </>
             )}
+            {tool.kind === 'note' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 28, margin: '0 0 6px' }}>Car care note · {fmt(info.plate)}</h3>
+                <p className="lbl">How they like their car. Shows on every visit and prints on the station slip for the crew.</p>
+                <textarea className="field" rows={3} maxLength={140} value={tool.note} autoFocus
+                  style={{ width: '100%', boxSizing: 'border-box', font: 'inherit', fontSize: 17, padding: 12, borderRadius: 12, resize: 'vertical' }}
+                  onChange={(e) => setTool({ ...tool, note: e.target.value })}
+                  placeholder="Extra attention on the center console. Don't open the trunk, it's full." aria-label="Car care note" />
+                <p className="lbl" style={{ textAlign: 'right', margin: '4px 0 0' }}>{tool.note.length}/140</p>
+                {err && <p className="err">{err}</p>}
+                <div className="row2" style={{ marginTop: 10 }}>
+                  <button className="ghost" type="button" onClick={() => setTool(null)}>Back</button>
+                  <button className="go" type="button" disabled={busy || (!tool.note.trim() && !tool.had)} onClick={saveNote}>{tool.note.trim() || !tool.had ? 'Save note' : 'Remove note'}</button>
+                </div>
+              </>
+            )}
             {tool.kind === 'plate' && (
               <>
                 <h3 className="cond" style={{ fontSize: 28, margin: '0 0 6px' }}>Change plate</h3>
@@ -417,6 +530,46 @@ export default function Greeter() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {find && (
+        <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setFind(null)}>
+          <div className="sheet ds">
+            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 4px' }}>Find a customer</h3>
+            <p className="lbl">Email, phone number or name. Members gave an email at sign-up.</p>
+            <form onSubmit={runFind} className="row2" style={{ marginTop: 6 }}>
+              <input className="field" style={{ flex: 3 }} value={find.q} autoFocus autoCapitalize="none" autoCorrect="off" spellCheck="false"
+                onChange={(e) => setFind({ ...find, q: e.target.value })} placeholder="jane@email.com, 201 555 0134 or Jane" aria-label="Email, phone or name" />
+              <button className="go" type="submit" disabled={find.busy || find.q.trim().length < 3}>{find.busy && !find.results ? 'Searching…' : 'Search'}</button>
+            </form>
+            {find.err && <p className="err">{find.err}</p>}
+            {find.results && find.results.length === 0 && <p className="lbl" style={{ marginTop: 12 }}>No one found. Try their email, or the last 4 digits of their phone.</p>}
+            {find.results && find.results.length > 0 && (
+              <>
+                <label className="lbl" htmlFor="newplate" style={{ display: 'block', marginTop: 12 }}>Their new plate ({state}), to move them over</label>
+                <input id="newplate" className="field cond" style={{ fontSize: 26, textAlign: 'center' }} value={find.to} maxLength={maxLen(state)}
+                  autoCapitalize="characters" autoCorrect="off" spellCheck="false" placeholder="NEW PLATE"
+                  onChange={(e) => setFind({ ...find, to: cleanPlate(e.target.value, state) })} aria-label="New plate" />
+                <div className="list" style={{ marginTop: 10 }}>
+                  {find.results.map((r) => (
+                    <section className="ds-card" key={r.plate}>
+                      <div className="kv"><span className="cond" style={{ fontSize: 24, fontWeight: 700, color: 'var(--ink)' }}>{fmt(r.plate)}</span>
+                        <b className={r.membership?.active ? 'st-member' : ''}>{r.membership ? (r.membership.active ? r.membership.planName : `${r.membership.planName} (not active)`) : 'Not a member'}</b></div>
+                      <div className="kv"><span>{r.name || 'No name'}</span><b style={{ fontWeight: 400 }}>{[r.email, r.phone].filter(Boolean).join(' · ') || '—'}</b></div>
+                      <div className="row2" style={{ marginTop: 6 }}>
+                        <button className="ghost" type="button" onClick={() => openFound(r.plate)}>Open {fmt(r.plate)}</button>
+                        <button className="go" type="button" disabled={find.busy || find.to.length < 2 || plateKey(find.to, state) === r.plate} onClick={() => moveFound(r.plate)}>
+                          Move to {find.to || 'new plate'}
+                        </button>
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </>
+            )}
+            <button className="ghost" type="button" style={{ width: '100%', marginTop: 8 }} onClick={() => setFind(null)}>Close</button>
           </div>
         </div>
       )}
@@ -452,6 +605,7 @@ export default function Greeter() {
                       <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of {c.loyaltyWashes || 10}{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
                     )}
                     <div className="kv"><span>Visits today</span><b>{c.visitsToday ?? 0}</b></div>
+                    {c.careNote && <div className="kv"><span>Car care</span><b>{c.careNote}</b></div>}
                   </section>
 
                   <section className="ds-card">
@@ -542,10 +696,30 @@ export default function Greeter() {
 
       {needPin && (
         <div className="modal lockscreen" role="dialog" aria-modal="true">
-          <form className="sheet" onSubmit={(e) => { e.preventDefault(); setPinStore(pinInput); lastTap.current = Date.now(); setNeedPin(false); loadTickets(); }}>
+          <form className="sheet" onSubmit={async (e) => {
+            e.preventDefault();
+            if (!pinInput || pinBusy) return;
+            setPinBusy(true); setPinErr('');
+            try {
+              const r = await fetch('/api/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinInput }) });
+              const d = await r.json();
+              if (d.ok) {
+                setPinStore(pinInput); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
+              } else { setPinErr(d.error || 'Wrong PIN, try again.'); setPinInput(''); }
+            } catch { setPinErr('No connection. Check the Wi-Fi and try again.'); } finally { setPinBusy(false); }
+          }}>
             <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Locked · Staff PIN</h3>
-            <input className="field" type="password" inputMode="numeric" value={pinInput} onChange={(e) => setPinInput(e.target.value)} autoFocus aria-label="Staff PIN" />
-            <button className="go" type="submit" style={{ width: '100%', marginTop: 12 }}>Unlock</button>
+            <div style={{ position: 'relative' }}>
+              <input className="field" type={pinShow ? 'text' : 'password'} inputMode="numeric" value={pinInput} autoFocus aria-label="Staff PIN"
+                style={{ paddingRight: 70, borderColor: pinErr ? 'var(--bad)' : undefined }}
+                onChange={(e) => { setPinInput(e.target.value); setPinErr(''); }} />
+              <button type="button" className="linkbtn" onClick={() => setPinShow((v) => !v)} aria-label={pinShow ? 'Hide PIN' : 'Show PIN'}
+                style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', textDecoration: 'none' }}>
+                {pinShow ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {pinErr && <p className="err" role="alert" style={{ marginTop: 8 }}>{pinErr}</p>}
+            <button className="go" type="submit" disabled={pinBusy || !pinInput} style={{ width: '100%', marginTop: 12 }}>{pinBusy ? 'Checking…' : 'Unlock'}</button>
           </form>
         </div>
       )}
@@ -581,6 +755,7 @@ export default function Greeter() {
           <div className="s-pkg">{slip.pkg}</div>
           <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
           <div className="s-note">{slip.note}</div>
+          {slip.care && <div className="s-note" style={{ fontWeight: 700 }}>Car: {slip.care}</div>}
           <div className="s-time">{new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</div>
           <div className="s-foot">Pay at the counter · plate {slip.plate}</div>
         </div>

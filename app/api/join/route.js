@@ -47,7 +47,7 @@ export async function POST(req) {
     const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
     if (tooMany(ip)) return ok({ error: 'Too many tries. Please see the greeter.' });
     if (!b.token) return ok({ error: 'Card was not captured. Try again.' });
-    return ok(await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email }));
+    return ok(await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email, phone: b.phone }));
   } catch (e) {
     return fail(e);
   }
