@@ -12,9 +12,9 @@ export async function GET() {
     return ok({
       plans,
       live: clover.isLive(),
-      business: process.env.NEXT_PUBLIC_BUSINESS_NAME || 'Car Wash',
+      business: (process.env.BUSINESS_NAME || process.env.NEXT_PUBLIC_BUSINESS_NAME) || 'Car Wash',
       // Public values only: the card iframe needs these in the browser
-      clover: { env: c.env, merchantId: c.mid, publicKey: process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY || '' },
+      clover: { env: c.env, merchantId: c.mid, publicKey: (process.env.CLOVER_PUBLIC_KEY || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY) || '' },
     });
   } catch (e) {
     return fail(e);
