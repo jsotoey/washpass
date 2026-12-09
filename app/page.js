@@ -12,7 +12,7 @@ const day = (t) => new Date(Number(t)).toLocaleDateString('en-US', { weekday: 's
 const hr = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'America/New_York' });
 const when = (t) => (t ? new Date(Number(t)).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : '');
 const sky = (code, chance) => (code >= 71 && code <= 77 ? '❄️' : chance >= 50 || (code >= 51 && code <= 67) || code >= 80 ? '🌧️' : code >= 2 ? '⛅' : '☀️');
-const LABEL = { member: 'Active member', pastdue: 'Past due', regular: 'Not a member', new: 'New car', unknown: 'Check failed' };
+const LABEL = { member: 'Active member', payfail: 'Payment failed', regular: 'Not a member', new: 'New car', unknown: 'Check failed' };
 
 function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } }
 function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
@@ -29,7 +29,7 @@ function price(info, pkgName) {
     return { due, note: due > 0 ? `Upgrade from ${info.membership.covers}` : 'Member wash' };
   }
   if (info.punches >= 10) return { due: 0, note: '11th wash free' };
-  return { due: pkg.price, note: info.status === 'pastdue' ? 'Past due: regular price' : `Punch ${Math.min(10, info.punches + (info.pendingPunches || 0) + 1)} of 10` };
+  return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : `Punch ${Math.min(10, info.punches + (info.pendingPunches || 0) + 1)} of 10` };
 }
 
 export default function Greeter() {
@@ -49,6 +49,10 @@ export default function Greeter() {
   const [join, setJoin] = useState(null); // { step, planId, url, qr, done }
   const [wx, setWx] = useState(null);
   const [detail, setDetail] = useState(null); // ticket detail sheet
+  const [tool, setTool] = useState(null); // cancel / change-plate sheet
+  const [slip, setSlip] = useState(null); // last ticket, for AirPrint
+  const [biz, setBiz] = useState('Car Wash');
+  useEffect(() => { fetch('/api/join').then((r) => r.json()).then((d) => d.business && setBiz(d.business)).catch(() => {}); }, []);
   const inputRef = useRef(null);
   const toastTimer = useRef(null);
 
@@ -85,6 +89,25 @@ export default function Greeter() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function memberAction(action) {
+    setBusy(true); setErr('');
+    try {
+      const d = await api('/api/membership', { method: 'POST', body: JSON.stringify({ plate: info.plate, action }) });
+      setInfo(d); setTool(null);
+      say(action === 'cancel' ? `${fmt(info.plate)} membership cancelled. No more monthly charges.` : `${fmt(info.plate)} membership restarted.`);
+    } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
+  }
+
+  async function movePlate() {
+    setBusy(true); setErr('');
+    try {
+      const to = plateKey(tool.to, state);
+      const d = await api('/api/plate', { method: 'POST', body: JSON.stringify({ from: info.plate, to }) });
+      setInfo(d); setPlate(cleanPlate(tool.to, state)); setTool(null);
+      say(`Moved to ${fmt(to)}.`);
+    } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
+  }
 
   async function cardLink() {
     try {
@@ -130,6 +153,7 @@ export default function Greeter() {
     setBusy(true); setErr('');
     try {
       const d = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: info.plate, packageName: pkg, payFull }) });
+      setSlip({ plate: d.plate, pkg: d.package, due: d.due, tag: d.tag, time: Date.now(), note: info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of 10` });
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}, ${money(d.due)} due. ${d.printed ? 'Sent to printer' + (d.printState ? ' (' + d.printState + ')' : '') + '.' : 'Not printed: ' + (d.printError || '')}`);
       clear();
       loadTickets();
@@ -145,7 +169,10 @@ export default function Greeter() {
   }
 
   async function showQR(planId) {
-    const url = `${window.location.origin}/join?plate=${encodeURIComponent(info.plate)}&plan=${encodeURIComponent(planId)}`;
+    let url;
+    try {
+      url = (await api('/api/join', { method: 'PUT', body: JSON.stringify({ plate: info.plate, planId }) })).url;
+    } catch (e) { setErr(e.message); return; }
     const qr = await QRCode.toDataURL(url, { width: 480, margin: 1, color: { dark: '#0c2236', light: '#ffffff' } });
     setJoin({ step: 'qr', planId, url, qr });
   }
@@ -243,22 +270,30 @@ export default function Greeter() {
                   <b className="cond">{info.dailyLimit > 0 ? `${info.memberWashesToday} of ${info.dailyLimit} used` : 'Unlimited'}</b>
                 </div>
               )}
-              {['member', 'pastdue'].includes(info.status) && (
-                <button className="linkbtn" type="button" onClick={cardLink}>Update their card</button>
+              {['member', 'payfail'].includes(info.status) && (
+                <div className="mem-tools">
+                  <button className="linkbtn" type="button" onClick={cardLink}>Update their card</button>
+                  <button className="linkbtn" type="button" onClick={() => setTool({ kind: 'plate', to: '' })}>Change plate</button>
+                  {info.status === 'member' && <button className="linkbtn danger" type="button" onClick={() => setTool({ kind: 'cancel' })}>Cancel membership</button>}
+                </div>
               )}
               {info.status === 'member' && info.memberWashUsed && payFull && (
                 <div className="alert"><b>Charging regular price.</b> Today&apos;s member wash is already used.</div>
               )}
-              {['regular', 'new', 'pastdue'].includes(info.status) && info.visitsToday?.length > 0 && (
+              {['regular', 'new', 'payfail'].includes(info.status) && info.visitsToday?.length > 0 && (
                 <div className="alert" style={{ background: '#fff8e1', borderColor: '#f2d27a' }}>
                   <b>Already here today at {clock(info.visitsToday[0].time)}</b>
                 </div>
               )}
-              {info.status === 'pastdue' && (
+              {info.status === 'payfail' && (
                 <>
                   <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName}</p>
-                  <div className="alert"><b>No membership payment in the last 35 days.</b> Ring a regular wash, or have them sign up again with a new card.</div>
+                  <div className="alert"><b>Monthly payment failed.</b> Clover tried their card several times and paused the membership. Tap <b>Update their card</b>, then <b>Restart membership</b>. Until then it&apos;s regular price.</div>
+                  <button className="linkbtn" type="button" onClick={() => memberAction('restart')}>Restart membership (after the card is updated)</button>
                 </>
+              )}
+              {info.status === 'regular' && info.membership?.cancelled && (
+                <div className="alert" style={{ background: '#f3f6fa', borderColor: '#d5dde8' }}>Former member: {info.membership.planName}{info.membership.ended ? `, cancelled ${info.membership.ended}` : ''}.</div>
               )}
               {(info.status === 'regular' || info.status === 'new') && (
                 <>
@@ -289,9 +324,9 @@ export default function Greeter() {
                     {payFull ? `Start ticket at regular price` : 'Start ticket'}
                   </button>
                 )}
-                {!['member', 'unknown'].includes(info.status) && (
-                  <button className={info.status === 'pastdue' ? 'warnbtn' : 'ghost'} type="button" onClick={() => setJoin({ step: 'plan' })}>
-                    {info.status === 'pastdue' ? 'Re-join' : 'Join'}
+                {!['member', 'unknown', 'payfail'].includes(info.status) && (
+                  <button className={info.status === 'payfail' ? 'warnbtn' : 'ghost'} type="button" onClick={() => setJoin({ step: 'plan' })}>
+                    {info.status === 'payfail' || info.membership?.cancelled ? 'Re-join' : 'Join'}
                   </button>
                 )}
               </div>
@@ -313,6 +348,37 @@ export default function Greeter() {
           </div>
         </section>
       </div>
+
+      {tool && info && (
+        <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setTool(null)}>
+          <div className="sheet">
+            {tool.kind === 'cancel' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 30, margin: '0 0 6px', color: 'var(--bad)' }}>Cancel membership?</h3>
+                <p><b>{fmt(info.plate)}</b> · {info.membership?.planName} · {money(info.membership?.amount)}/month</p>
+                <p className="lbl">No more monthly charges after this. Already-paid time isn&apos;t refunded here; do refunds in Clover if the owner allows it.</p>
+                <div className="row2">
+                  <button className="ghost" type="button" onClick={() => setTool(null)}>Keep it</button>
+                  <button className="warnbtn" type="button" disabled={busy} onClick={() => memberAction('cancel')}>Yes, cancel</button>
+                </div>
+              </>
+            )}
+            {tool.kind === 'plate' && (
+              <>
+                <h3 className="cond" style={{ fontSize: 28, margin: '0 0 6px' }}>Change plate</h3>
+                <p className="lbl">New car or a typo. Moves {fmt(info.plate)}&apos;s membership, loyalty and history to the new plate ({state}).</p>
+                <input className="field cond" style={{ fontSize: 30, textAlign: 'center' }} value={tool.to} maxLength={maxLen(state)} autoCapitalize="characters" autoCorrect="off" spellCheck="false"
+                  onChange={(e) => setTool({ ...tool, to: cleanPlate(e.target.value, state) })} placeholder="NEW PLATE" aria-label="New plate" />
+                {err && <p className="err">{err}</p>}
+                <div className="row2" style={{ marginTop: 10 }}>
+                  <button className="ghost" type="button" onClick={() => setTool(null)}>Back</button>
+                  <button className="go" type="button" disabled={busy || tool.to.length < 2} onClick={movePlate}>Move to {tool.to || '…'}</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {detail && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setDetail(null)}>
@@ -455,6 +521,23 @@ export default function Greeter() {
         </div>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
+      {slip && (
+        <button className="printfab" type="button" onClick={() => window.print()} title="Print this ticket on an AirPrint printer">
+          Print slip · {fmt(slip.plate)}
+        </button>
+      )}
+      {/* Only this shows when printing (2-inch receipt paper) */}
+      {slip && (
+        <div id="slip" aria-hidden="true">
+          <div className="s-biz">{biz}</div>
+          <div className="s-plate">{fmt(slip.plate)}</div>
+          <div className="s-pkg">{slip.pkg}</div>
+          <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE 11TH WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
+          <div className="s-note">{slip.note}</div>
+          <div className="s-time">{new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</div>
+          <div className="s-foot">Pay at the counter · plate {slip.plate}</div>
+        </div>
+      )}
     </>
   );
 }

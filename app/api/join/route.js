@@ -1,7 +1,20 @@
 import * as clover from '../../../lib/clover';
 import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
-import { ok, fail } from '../../../lib/api';
+import { ok, fail, staffOnly } from '../../../lib/api';
+import { signLink, checkLink } from '../../../lib/sign';
+
+// Fraud guard. The sign-up page charges a card, which makes it a target for
+// people testing stolen cards. So: only links made by staff at the greeter
+// work (signed, 30 minutes), and each phone/network gets a few tries per hour.
+const tries = new Map();
+function tooMany(ip) {
+  const now = Date.now();
+  const list = (tries.get(ip) || []).filter((t) => now - t < 60 * 60 * 1000);
+  list.push(now);
+  tries.set(ip, list);
+  return list.length > 5;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -9,10 +22,6 @@ export const dynamic = 'force-dynamic';
 export async function GET(req) {
   try {
     const plans = clover.isLive() ? await clover.getPlans() : demo.getPlans();
-    // ?probe=1: write the recurring API check to the server log (not to the page)
-    if (clover.isLive() && new URL(req.url).searchParams.get('probe') && plans[0]) {
-      console.log('RECURRING PROBE', plans[0].id, JSON.stringify(await clover.probeRecurring(plans[0].id), null, 1));
-    }
     const c = clover.cfg();
     return ok({
       plans,
@@ -34,9 +43,23 @@ export async function POST(req) {
     if (splitKey(plate).plate.length < 2) return ok({ error: 'Missing plate' });
     if (!b.consent) return ok({ error: 'Please agree to the monthly charge' });
     if (!clover.isLive()) return ok(demo.join({ plate, planId: b.planId, name: b.name }));
+    if (!checkLink(plate, b.exp, b.sig)) return ok({ error: 'This sign-up link has expired. Ask the greeter for a new QR code.' });
+    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+    if (tooMany(ip)) return ok({ error: 'Too many tries. Please see the greeter.' });
     if (!b.token) return ok({ error: 'Card was not captured. Try again.' });
     return ok(await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email }));
   } catch (e) {
     return fail(e);
   }
+}
+
+// Staff: make a signed sign-up link for one plate (the QR on the greeter)
+export async function PUT(req) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  const b = await req.json();
+  const plate = plateKey(b.plate);
+  const { exp, sig } = signLink(plate);
+  const origin = new URL(req.url).origin;
+  return ok({ url: `${origin}/join?plate=${encodeURIComponent(plate)}&plan=${encodeURIComponent(b.planId || '')}&exp=${exp}&sig=${sig}` });
 }

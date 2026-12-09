@@ -21,3 +21,7 @@
 .j-renew { margin: 14px 0 6px; padding: 12px 14px; border-radius: 12px; background: #eef6ff; border: 1px solid #cfe3ff; text-align: left; }
 .j-renew b { display: block; font-size: 17px; margin-bottom: 4px; }
 .j-renew span { font-size: 14px; color: #4a5568; }
+.j-terms { margin: 10px 0; font-size: 14px; color: #4a5568; }
+.j-terms summary { cursor: pointer; font-weight: 600; color: #1a2b3c; }
+.j-terms ul { margin: 8px 0 0; padding-left: 18px; }
+.j-terms li { margin-bottom: 4px; }

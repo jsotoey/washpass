@@ -34,7 +34,7 @@ function loadScript(src) {
   });
 }
 
-export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk }) {
+export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, exp, sig }) {
   const plate = rawPlate ? plateKey(rawPlate) : '';
   const [cfg, setCfg] = useState(null);
   const [planId, setPlanId] = useState(startPlan);
@@ -93,7 +93,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk }) 
       const res = await fetch('/api/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, plate, planId, name, email, consent }),
+        body: JSON.stringify({ token, plate, planId, name, email, consent, exp, sig }),
       });
       const d = await res.json();
       if (d.error) throw new Error(d.error);
@@ -171,6 +171,17 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk }) 
             Membership covers one car: {fmt(plate)}.
           </span>
         </label>
+
+        <details className="j-terms">
+          <summary>Membership terms</summary>
+          <ul>
+            <li>Covers one car, the plate above, for the wash package your plan includes. {cfg?.dailyLimit === 0 ? '' : 'One member wash per day.'}</li>
+            <li>Billed monthly on the same day you join, to this card, until you cancel.</li>
+            <li>Cancel anytime: ask the greeter or the cashier. Cancelling stops the next charge; the current month isn&apos;t prorated.</li>
+            <li>If a monthly payment fails, the membership pauses until the card is updated.</li>
+            <li>Change cars? The staff can move your membership to a new plate.</li>
+          </ul>
+        </details>
 
         {err && <div className="err">{err}</div>}
         <button className="go" type="submit" disabled={busy || !plan} style={{ width: '100%', marginTop: 8 }}>

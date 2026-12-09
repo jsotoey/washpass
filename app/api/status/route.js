@@ -33,11 +33,6 @@ export async function GET(req) {
   await check('customers', async () => { await clover.platform('/customers?limit=1'); return {}; });
   await check('orders', async () => { await clover.platform('/orders?limit=1'); return {}; });
   await check('packages', async () => ({ packages: await clover.getPackages() }));
-  await check('recurringProbe', async () => {
-    const plans = await clover.getPlans().catch(() => []);
-    const id = new URL(req.url).searchParams.get('plan') || plans[0]?.id;
-    return id ? { plan: id, results: await clover.probeRecurring(id) } : { note: 'no plan id' };
-  });
   await check('plans', async () => {
     const plans = await clover.getPlans();
     if (plans.length) return { plans };

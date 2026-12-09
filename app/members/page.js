@@ -51,7 +51,7 @@ export default function Members() {
                     <td>{r.plan} · {money(r.amount)}</td>
                     <td>{day(r.joined)}</td>
                     <td>{r.status === 'ACTIVE' ? day(r.nextCharge) : ''}</td>
-                    <td style={{ color: r.status === 'ACTIVE' ? 'var(--ok)' : 'var(--bad)' }}>{r.status.toLowerCase()}</td>
+                    <td style={{ color: r.status === 'ACTIVE' ? 'var(--ok)' : r.status === 'CANCELLED' ? '#667' : 'var(--bad)' }}>{r.status.toLowerCase()}</td>
                   </tr>
                 ))}
                 {shown.length === 0 && <tr><td colSpan={6} style={{ padding: 12, color: '#667' }}>No members yet.</td></tr>}

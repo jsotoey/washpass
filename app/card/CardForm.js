@@ -54,7 +54,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
       <div className="check" aria-hidden="true">✓</div>
       <h1 className="cond">Card updated</h1>
       <p className="j-plate cond">{showPlate(plate)}</p>
-      <p>{done.brand || 'New card'}{done.last4 ? ` ending ${done.last4}` : ''} will be charged from your next monthly payment on.</p>
+      <p>{done.brand || 'New card'}{done.last4 ? ` ending ${done.last4}` : ''} will be charged from your next monthly payment on.{done.restarted ? ' Your membership is active again.' : ''}</p>
       {back}
     </div></main>
   );
