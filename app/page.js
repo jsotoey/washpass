@@ -396,6 +396,9 @@ export default function Greeter() {
                 <div className="bigplate cond">{fmt(info.plate)}</div>
                 <span className={`badge ${info.status}`}>{LABEL[info.status]}</span>
               </div>
+              {info.status === 'member' && info.customer?.email && (
+                <p className="who" style={{ margin: '0 0 2px' }}>{info.customer.email}{info.customer.phone ? ` · ${info.customer.phone}` : ''}</p>
+              )}
               {info.status === 'member' && (
                 <p className="who">{info.customer?.name || 'Member'} · {info.membership.planName} · covers {info.membership.covers}{info.membership.nextCharge ? ` · next charge ${new Date(String(info.membership.nextCharge).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}</p>
               )}

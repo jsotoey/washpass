@@ -25,3 +25,14 @@ export async function POST(req) {
     return ok(await clover.updateCard({ token: b.token, plate, email: b.email }));
   } catch (e) { return fail(e); }
 }
+
+// Customer (signed link): the email on file, so they can confirm or change it
+export async function PUT(req) {
+  try {
+    const b = await req.json();
+    const plate = plateKey(b.plate);
+    if (!checkLink(plate, b.exp, b.sig)) return fail(new Error('This link has expired. Ask the greeter for a new one.'));
+    if (!clover.isLive()) return ok({ email: null });
+    return ok({ email: await clover.emailOnFile(plate) });
+  } catch (e) { return fail(e); }
+}
