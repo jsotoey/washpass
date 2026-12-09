@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
-import { HOME_STATE, STATES, maxLen, cleanPlate, plateKey, showPlate } from '../lib/plates';
+import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate } from '../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
@@ -152,7 +152,7 @@ export default function Greeter() {
                 {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
-            <p className="lbl" style={{ margin: '6px 2px 0', textAlign: 'right' }}>{plate.length}/{maxLen(state)} characters · {state}</p>
+            <p className="lbl" style={{ margin: '6px 2px 0', textAlign: 'right' }}>{plate.length}/{maxLen(state)} characters · {state}{verifiedLimit(state) ? '' : ' (limit not set for this state yet)'}</p>
             <div className="row2">
               <button className="go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>Look up</button>
               <button className="ghost" type="button" onClick={clear}>Clear</button>
