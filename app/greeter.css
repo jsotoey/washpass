@@ -217,3 +217,37 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #e8edf3; border-radius: 14px; padding: 4px; margin-top: 12px; }
 .mode button { border: 0; border-radius: 11px; padding: 12px 6px; font-weight: 700; font-size: 16px; background: transparent; color: #475569; }
 .mode button[aria-selected='true'] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px #0002; }
+
+/* Compact header weather */
+.wxchip { margin-right: auto; margin-left: 12px; border: 1px solid #ffffff2e; background: #ffffff14; color: #e9f1f8; border-radius: 999px; padding: 5px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.wxchip.wet { background: #2b6cb0; border-color: #2b6cb0; }
+.wx { cursor: pointer; }
+/* One-line loyalty */
+.loyal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 6px 0 2px; }
+.loyal-t { font-size: 14px; color: var(--mute); }
+.loyal-t b { color: var(--ink); }
+.punch.sm { gap: 4px; margin: 0; }
+.punch.sm span { width: 16px; height: 16px; border-width: 2px; }
+/* Notes, last visit, pitch: below the actions */
+.after { margin-top: 12px; display: grid; gap: 8px; }
+.after:empty { display: none; }
+.after > .linkbtn { justify-self: start; padding: 0; }
+.head { margin-bottom: 2px; }
+@media (max-width: 600px) {
+  .bar { gap: 6px 10px; }
+  .bar .brand { font-size: 20px; }
+  .bar a { font-size: 13px !important; margin-right: 2px !important; }
+  .lockbtn { padding: 6px 12px; font-size: 14px; }
+  .wxchip { margin-left: 4px; font-size: 12px; padding: 4px 8px; }
+  .g-main { padding: 8px; gap: 8px; }
+  .wx { margin: 8px 8px 0; }
+  .card { padding: 12px; border-radius: 16px; }
+  .bigplate { font-size: 40px !important; }
+  .plate-links { margin-top: 6px; gap: 2px 14px; }
+  .plate-links .linkbtn { font-size: 14px; }
+  .mode { margin-top: 8px; }
+  .mode button { padding: 9px 4px; font-size: 15px; }
+  .lbl { margin: 8px 0 4px; }
+  .pk { margin: 6px 0; }
+  .total { padding-top: 8px; margin-bottom: 8px; }
+}

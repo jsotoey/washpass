@@ -69,6 +69,7 @@ export default function Greeter() {
   const [size, setSize] = useState(null);
   const [scanning, setScanning] = useState(false);
   const [mode, setMode] = useState('once');
+  const [wxOpen, setWxOpen] = useState(false);
   const [joinPlan, setJoinPlan] = useState(null);
   const [showTest, setShowTest] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -363,6 +364,12 @@ export default function Greeter() {
     <>
       <div className="bar">
         <div className="brand cond"><i />WashPass</div>
+        {wx && (
+          <button type="button" className={`wxchip ${wx.nextRain ? 'wet' : ''}`} aria-expanded={wxOpen} onClick={() => setWxOpen((o) => !o)}
+            title="Weather: tap for the week">
+            {wx.nextRain ? '🌧️' : sky(wx.days[0].code, wx.days[0].rainChance)} {wx.days[0].hi}° · {wx.nextRain ? `rain ~${hr(wx.nextRain.t)}` : 'dry 12h'}
+          </button>
+        )}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
           {live === true && <span className="tag">Live on Clover</span>}
@@ -372,8 +379,8 @@ export default function Greeter() {
         </div>
       </div>
 
-      {wx && (
-        <div className="wx">
+      {wx && wxOpen && (
+        <div className="wx" onClick={() => setWxOpen(false)}>
           <div className="wx-now">
             <b>{wx.nextRain ? `🌧️ Rain likely around ${hr(wx.nextRain.t)}` : `${sky(wx.days[0].code, wx.days[0].rainChance)} No rain expected next 12 hrs`}</b>
             <span>{wx.place} · today {wx.days[0].hi}°/{wx.days[0].lo}° · {wx.days[0].rainChance}% rain</span>
@@ -475,36 +482,14 @@ export default function Greeter() {
               )}
               {(info.status === 'regular' || info.status === 'new') && (
                 <>
-                  <p className="who">{info.status === 'new' ? 'First visit. Clover saves this plate as a customer on the first ticket.' : (info.customer?.name || 'Regular customer')}</p>
-                  <p className="lbl">Loyalty: {Math.min(info.punches, info.loyaltyWashes || 10)} of {info.loyaltyWashes || 10} paid washes{info.pendingPunches ? ` + ${info.pendingPunches} today, counts once paid` : ''}{info.punches >= (info.loyaltyWashes || 10) ? `, this one is free${info.freeCovers ? ` (${info.freeCovers.name})` : ''}` : ''}</p>
-                  <div className="punch">
-                    {Array.from({ length: info.loyaltyWashes || 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : i < info.punches + (info.pendingPunches || 0) ? 'pend' : ''} />)}
-                    <span className="free" title="Free wash" />
+                  <div className="loyal">
+                    <span className="loyal-t">{info.status === 'new' ? 'First visit' : (info.customer?.name || 'Regular')} · <b>{Math.min(info.punches, info.loyaltyWashes || 10)}/{info.loyaltyWashes || 10}</b> to free{info.pendingPunches ? ` (+${info.pendingPunches} today)` : ''}{info.punches >= (info.loyaltyWashes || 10) ? ` · this one is free${info.freeCovers ? ` (${info.freeCovers.name})` : ''}` : ''}</span>
+                    <div className="punch sm">
+                      {Array.from({ length: info.loyaltyWashes || 10 }, (_, i) => <span key={i} className={i < info.punches ? 'on' : i < info.punches + (info.pendingPunches || 0) ? 'pend' : ''} />)}
+                      <span className="free" title="Free wash" />
+                    </div>
                   </div>
                 </>
-              )}
-              {info.status === 'regular' && info.history?.lastVisit && !(info.visitsToday?.length > 0) && (
-                <div className="insight">
-                  <b>Last visit: {new Date(info.history.lastVisit).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })} ({ago(info.history.lastVisit)})</b>
-                  {info.history.everyDays ? <span>Comes about every {info.history.everyDays} day{info.history.everyDays === 1 ? '' : 's'}{info.history.usual ? `, usually ${info.history.usual}` : ''}</span>
-                    : info.history.usual ? <span>Usually gets {info.history.usual}</span> : null}
-                </div>
-              )}
-              {info.status === 'regular' && info.history?.pitch && (
-                <div className="insight pitch">
-                  <b>Membership pitch</b>
-                  <span>Spends about {money(info.history.pitch.monthlySpend)} a month here. {info.history.pitch.planName} is {money(info.history.pitch.amount)}/mo{info.history.pitch.saves > 0 ? `, about ${money(info.history.pitch.saves)} a month less` : ' for unlimited washes'}.</span>
-                </div>
-              )}
-              {info.status !== 'unknown' && (
-                info.careNote ? (
-                  <div className="care">
-                    <span><b>Car care:</b> {info.careNote}</span>
-                    <button type="button" className="linkbtn" onClick={() => setTool({ kind: 'note', note: info.careNote, had: true })}>Edit</button>
-                  </div>
-                ) : (
-                  <button type="button" className="linkbtn" onClick={() => setTool({ kind: 'note', note: '' })}>+ Add car care note (how they like their car)</button>
-                )
               )}
               {canJoin && (
                 <div className="mode" role="tablist" aria-label="Wash or membership">
@@ -592,6 +577,31 @@ export default function Greeter() {
               </div>
                 </>
               )}
+              <div className="after">
+              {info.status === 'regular' && info.history?.lastVisit && !(info.visitsToday?.length > 0) && (
+                <div className="insight">
+                  <b>Last visit: {new Date(info.history.lastVisit).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })} ({ago(info.history.lastVisit)})</b>
+                  {info.history.everyDays ? <span>Comes about every {info.history.everyDays} day{info.history.everyDays === 1 ? '' : 's'}{info.history.usual ? `, usually ${info.history.usual}` : ''}</span>
+                    : info.history.usual ? <span>Usually gets {info.history.usual}</span> : null}
+                </div>
+              )}
+              {info.status === 'regular' && info.history?.pitch && (
+                <div className="insight pitch">
+                  <b>Membership pitch</b>
+                  <span>Spends about {money(info.history.pitch.monthlySpend)} a month here. {info.history.pitch.planName} is {money(info.history.pitch.amount)}/mo{info.history.pitch.saves > 0 ? `, about ${money(info.history.pitch.saves)} a month less` : ' for unlimited washes'}.</span>
+                </div>
+              )}
+              {info.status !== 'unknown' && (
+                info.careNote ? (
+                  <div className="care">
+                    <span><b>Car care:</b> {info.careNote}</span>
+                    <button type="button" className="linkbtn" onClick={() => setTool({ kind: 'note', note: info.careNote, had: true })}>Edit</button>
+                  </div>
+                ) : (
+                  <button type="button" className="linkbtn" onClick={() => setTool({ kind: 'note', note: '' })}>+ Add car care note (how they like their car)</button>
+                )
+              )}
+              </div>
               {['member', 'payfail'].includes(info.status) && (
                 <details className="fold manage" open={info.status === 'payfail'}>
                   <summary>Manage membership</summary>
