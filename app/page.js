@@ -783,7 +783,7 @@ export default function Greeter() {
                 </>
               ) : (
                 <>
-              <p className="lbl" style={{ marginTop: 12 }}>Wash package · one time</p>
+              <p className="lbl" style={{ marginTop: 8 }}>Wash package · one time</p>
               <div className="pk">
                 {info.packages.map((p) => {
                   // Members get their plan's package or anything cheaper.

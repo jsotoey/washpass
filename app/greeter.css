@@ -389,14 +389,29 @@ button.danger { width: 100%; padding: 14px; border-radius: 14px; border: 0; back
 .ds-loyal summary { cursor: pointer; font-weight: 600; color: #1d4ed8; padding: 6px 0; }
 .ds-loyal .qr { display: block; width: 200px; height: 200px; margin: 6px auto; }
 
-/* When a car's info (or the after-ticket card) lands: slide in and flash a
-   lime border twice so the greeter sees it's ready for the next step */
-@keyframes wp-arrive { from { opacity: .4; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* When a car's info (or the after-ticket card) lands: slide in, then flash a
+   thick lime ring and tint three times so the greeter sees it's ready */
+@keyframes wp-arrive { from { opacity: .3; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
 @keyframes wp-flash {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(198, 239, 106, 0); border-color: inherit; }
-  20%, 60% { box-shadow: 0 0 0 6px rgba(198, 239, 106, .85); border-color: #8cc63f; }
-  40%, 80% { box-shadow: 0 0 0 2px rgba(198, 239, 106, .35); }
+  0%, 33%, 66% { outline-color: #b5e61d; box-shadow: 0 0 0 10px rgba(198, 239, 106, .55); background-color: #f6fde6; }
+  16%, 50%, 83% { outline-color: rgba(181, 230, 29, .25); box-shadow: 0 0 0 0 rgba(198, 239, 106, 0); background-color: var(--panel, #fff); }
+  100% { outline-color: transparent; box-shadow: 0 1px 0 var(--line); background-color: var(--panel, #fff); }
 }
-.arrive { animation: wp-arrive .25s ease-out, wp-flash 1.6s ease-out .1s; border: 2px solid transparent; }
+.arrive { outline: 4px solid transparent; outline-offset: 0; animation: wp-arrive .3s ease-out, wp-flash 2.1s ease-in-out .25s 1 both; }
 .sentcard.arrive { border: 2px solid #c6ef6a; }
-@media (prefers-reduced-motion: reduce) { .arrive { animation: wp-flash 1.6s ease-out; } }
+
+/* Car card: tighter so the wash choices and Start ticket sit higher */
+.arrive.card { padding: 14px 16px; }
+.bigplate { font-size: 40px; }
+.head { margin-bottom: 0; }
+.loyal { margin: 4px 0 0; }
+.loyal-qr { display: inline-block; margin: 2px 0 0; font-size: 14px; }
+.mode { margin-top: 8px; }
+.mode button { padding: 9px 6px; font-size: 15px; }
+.pk { margin: 6px 0 8px; gap: 6px; }
+.pk button { min-height: 58px; padding: 6px 4px; }
+.pk .cond { font-size: 19px !important; line-height: 1.1; }
+.sz { margin: 4px 0 8px; gap: 6px; }
+.sz button { min-height: 46px; padding: 6px 4px; }
+.mats { margin: 6px 0 8px; padding: 6px 8px 6px 12px; }
+@media (min-width: 700px) { .pk { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; } }
