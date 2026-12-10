@@ -84,7 +84,17 @@ function cropFrame(video) {
   return c;
 }
 
-export default function PlateScanner({ onRead, onClose }) {
+// Whole frame, downsized, as a JPEG for the plate service
+function frameJpeg(video) {
+  const scale = Math.min(1, 1280 / video.videoWidth);
+  const c = document.createElement('canvas');
+  c.width = Math.round(video.videoWidth * scale);
+  c.height = Math.round(video.videoHeight * scale);
+  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+
+export default function PlateScanner({ onRead, onClose, state, pin }) {
   const videoRef = useRef(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -117,6 +127,15 @@ export default function PlateScanner({ onRead, onClose }) {
     if (!v?.videoWidth) return;
     setBusy(true); setMiss(false);
     try {
+      // Plate Recognizer first, when it's set up; the iPad's own reader otherwise
+      try {
+        const r = await fetch('/api/plate-read', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin || '' },
+          body: JSON.stringify({ image: frameJpeg(v), state }),
+        }).then((x) => x.json());
+        if (r.enabled && r.plate) { onRead(r.plate); return; }
+        if (r.enabled && !r.error) { setMiss(true); return; }
+      } catch {}
       const canvas = cropFrame(v);
       const w = await getWorker();
       let { data } = await w.recognize(canvas);

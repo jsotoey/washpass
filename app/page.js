@@ -598,6 +598,7 @@ export default function Greeter() {
       {scanning && (
         <PlateScanner
           onClose={() => setScanning(false)}
+          state={state} pin={getPin()}
           onRead={(read) => {
             const p = cleanPlate(read, state);
             setScanning(false); setPlate(p);
