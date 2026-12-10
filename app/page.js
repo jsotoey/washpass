@@ -895,7 +895,7 @@ export default function Greeter() {
             {tickets.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
-                <span className="tdesc"><b>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash'}</b><small>{t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                <span className="tdesc"><b>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Regular wash'}</b><small>{t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
                 <span className={`pill ${t.tag === 'MEMBER' ? 'pill-member' : t.paid || t.total === 0 ? 'pill-paid' : 'pill-open'}`}>
                   {t.tag === 'MEMBER' ? 'Member' : t.paid ? 'Paid' : t.total === 0 ? 'No charge' : 'Not paid'}{t.total ? ` · ${money(t.total)}` : ''}
                 </span>
@@ -1065,7 +1065,7 @@ export default function Greeter() {
             {detail.error && (<><p className="err">{detail.error.replace(/^[^:]+ failed \(\d+\): /, '')}</p><button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setDetail(null)}>Close</button></>)}
             {detail.id && (() => {
               const c = detail.customer || {};
-              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free loyalty wash' : detail.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash';
+              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free loyalty wash' : detail.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Regular wash';
               const state = detail.paid ? 'paid' : detail.total === 0 && !detail.beforeTax ? 'free' : detail.paymentsHidden ? 'unknown' : 'open';
               return (
                 <>

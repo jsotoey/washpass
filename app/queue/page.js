@@ -96,7 +96,7 @@ export default function Queue() {
   const Tile = ({ t, kind }) => (
     <div className={`q-tile ${kind}`}>
       <div className="q-plate">{showPlate(t.plate)}</div>
-      <div className="q-meta">{t.tag === 'MEMBER' ? 'Member' : t.tag === 'FREEWASH' ? 'Free wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash'}{t.wash ? ` · ${t.wash}` : ''} · {clock(t.time)}</div>
+      <div className="q-meta">{t.tag === 'MEMBER' ? 'Member' : t.tag === 'FREEWASH' ? 'Free wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Regular wash'}{t.wash ? ` · ${t.wash}` : ''} · {clock(t.time)}</div>
       {t.care && <div className="q-care">🚗 {t.care}</div>}
       {kind === 'ready' && (
         <>
