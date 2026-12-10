@@ -41,3 +41,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .j-brand { background: #010e1e; padding: 10px 14px 12px; text-align: center; }
 .j-brand img { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; }
 .j-brand span { display: block; color: #8fd3ff; font-size: 18px; letter-spacing: .04em; margin-top: 2px; }
+
+/* Stay below the iPhone status bar */
+.j-wrap { padding-top: calc(env(safe-area-inset-top) + 20px); }

@@ -120,7 +120,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
           {!done.subscriptionError && done.nextCharge && (
             <div className="j-renew">
               <b>Next charge: {money(done.amount)} on {longDate(done.nextCharge)}</b>
-              <span>Then on the {ordinal(done.billingDay)} of every month, to the card you just used. Cancel anytime at the wash.</span>
+              <span>Then on the {ordinal(done.billingDay)} of every month, to the card you just used. To cancel, tell the wash at least 7 days before your next charge.</span>
             </div>
           )}
           {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
@@ -189,7 +189,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
           <ul>
             <li>Covers one car, the plate above, for the wash package your plan includes. {cfg?.dailyLimit === 0 ? '' : 'One member wash per day.'}</li>
             <li>Billed monthly on the same day you join, to this card, until you cancel.</li>
-            <li>Cancel anytime: ask the greeter or the cashier. Cancelling stops the next charge; the current month isn&apos;t prorated.</li>
+            <li>To cancel, tell the greeter or the cashier at least 7 days before your next charge. The current month isn&apos;t prorated.</li>
             <li>If a monthly payment fails, the membership pauses until the card is updated.</li>
             <li>Change cars? The staff can move your membership to a new plate.</li>
           </ul>
@@ -199,7 +199,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <button className="go" type="submit" disabled={busy || !plan} style={{ width: '100%', marginTop: 8 }}>
           {busy ? 'Processing…' : plan ? `Join for ${money(plan.amount)}/mo` : 'Join'}
         </button>
-        <p className="lbl" style={{ textAlign: 'center', marginTop: 10 }}>Secure payment by Clover. Cancel anytime at the wash.</p>
+        <p className="lbl" style={{ textAlign: 'center', marginTop: 10 }}>Secure payment by Clover.</p>
       </form>
     </main>
   );
