@@ -138,7 +138,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
       {kiosk && (
         <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
       )}
-      <div className="j-top cond">{cfg?.business || 'Car Wash'} · Unlimited Club</div>
+      <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Unlimited Club</span></div>
       <form className="card" onSubmit={submit}>
         <p className="lbl">Membership for</p>
         <p className="j-plate cond">{fmt(plate)}</p>

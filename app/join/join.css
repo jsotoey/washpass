@@ -38,3 +38,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 .j-plans .j-change { justify-self: start; background: none; border: 0; padding: 4px 0; font-size: 14px; color: #2b6cb0; text-decoration: underline; }
 .j-plans .j-change[aria-pressed] { display: none; }
+.j-brand { background: #010e1e; padding: 10px 14px 12px; text-align: center; }
+.j-brand img { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; }
+.j-brand span { display: block; color: #8fd3ff; font-size: 18px; letter-spacing: .04em; margin-top: 2px; }

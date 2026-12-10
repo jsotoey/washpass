@@ -73,7 +73,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
       {kiosk && (
         <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
       )}
-      <div className="j-top cond">{cfg?.business || 'Car Wash'} · Update card</div>
+      <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Update card</span></div>
       <form className="card" onSubmit={submit}>
         <p className="lbl">Membership for</p>
         <p className="j-plate cond">{showPlate(plate)}</p>
