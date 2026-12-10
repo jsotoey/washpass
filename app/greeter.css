@@ -288,3 +288,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .step button { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font-size: 24px; font-weight: 700; color: var(--ink); line-height: 1; }
 .step button:disabled { opacity: .35; }
 .step b { min-width: 22px; text-align: center; font: 700 24px 'Barlow Condensed', sans-serif; }
+/* iPhone: give the top bar real room below the status bar's blur */
+@media (max-width: 600px) { .bar { padding-top: calc(env(safe-area-inset-top) + 18px) !important; padding-bottom: 10px !important; } }
+@supports not (padding-top: env(safe-area-inset-top)) { .bar { padding-top: 18px; } }
