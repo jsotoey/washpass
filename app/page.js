@@ -609,6 +609,7 @@ export default function Greeter() {
             <div className="gear-menu">
               <a href="/queue">🔑 Return keys</a>
               <a href="/members">Members</a>
+              <a href={process.env.NEXT_PUBLIC_SITE_URL || 'https://hoboken-site.vercel.app'} target="_blank" rel="noopener">Our website ↗</a>
               {role === 'owner' && <a href="/settings">Settings</a>}
               <span className="gear-role">Signed in as {role === 'owner' ? 'owner' : 'staff'}</span>
             </div>

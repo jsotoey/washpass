@@ -36,7 +36,7 @@ export default function Settings() {
 
   return (
     <>
-      <div className="bar"><div className="brand cond"><i />Settings</div><a href="/" style={{ color: '#b9cadb' }}>Back to greeter</a></div>
+      <div className="bar"><div className="brand cond"><i />Settings</div><div style={{ display: 'flex', gap: 16 }}><a href={process.env.NEXT_PUBLIC_SITE_URL || 'https://hoboken-site.vercel.app'} target="_blank" rel="noopener" style={{ color: '#c6ef6a' }}>Our website ↗</a><a href="/" style={{ color: '#b9cadb' }}>Back to greeter</a></div></div>
       <main style={{ maxWidth: 640, margin: '0 auto', padding: 16 }}>
         {err && <p className="err">{err}</p>}
         {s && (
