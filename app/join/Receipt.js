@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { showPlate } from '../../lib/plates';
+import WalletPass from './WalletPass';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
@@ -33,6 +34,7 @@ export default function Receipt({ r, url, footer }) {
           {r.ref && <div><span>Receipt #</span><b>{String(r.ref).slice(-8).toUpperCase()}</b></div>}
         </div>
         {r.billingDay && <p className="rc-fine">Billed on the {ordinal(r.billingDay)} of every month to this card. To cancel, tell the wash at least 7 days before your next charge.</p>}
+        <WalletPass r={r} />
         <p className="rc-show">Show this at the counter. No paper needed.</p>
         {url && <button className="go" type="button" style={{ width: '100%' }} onClick={share}>{copied ? 'Link copied' : 'Share or save receipt'}</button>}
         {footer}
