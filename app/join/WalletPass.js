@@ -8,7 +8,7 @@ const longDate = (t) => new Date(t).toLocaleDateString('en-US', { month: 'short'
 // What the member's Apple Wallet / Google Wallet pass would look like.
 // A mock-up: a real installable pass needs the business's Apple Developer
 // pass certificate (and a Google Wallet issuer account), signed on our server.
-export default function WalletPass({ r }) {
+export default function WalletPass({ r, passUrl }) {
   const [qr, setQr] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -35,11 +35,12 @@ export default function WalletPass({ r }) {
           <small>Show at the counter · {showPlate(r.plate)}</small>
         </div>
       </div>
-      <div className="wp-btns">
-        <button type="button" className="wp-add" onClick={() => setNote('Apple Wallet')}><span aria-hidden="true">▤</span> Add to Apple Wallet</button>
-        <button type="button" className="wp-add wp-g" onClick={() => setNote('Google Wallet')}><span aria-hidden="true">▤</span> Add to Google Wallet</button>
-      </div>
-      {note && <p className="j-apay-note">{note} passes are a preview on this demo. On your own account, members tap once and the pass lives on their phone: no paper slip needed.</p>}
+      {passUrl ? (
+        <a className="wp-add wp-real" href={passUrl}>Add to Apple Wallet</a>
+      ) : (
+        <button type="button" className="wp-add wp-real" onClick={() => setNote('Apple Wallet')}>Add to Apple Wallet</button>
+      )}
+      {note && <p className="j-apay-note">Apple Wallet passes are a preview on this demo. On your own account, members tap once and the pass lives on their phone: no paper slip needed.</p>}
     </div>
   );
 }

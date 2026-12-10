@@ -4,6 +4,7 @@ import * as demo from '../../../lib/demo';
 import { ok, fail, staffOnly } from '../../../lib/api';
 import { signLink, checkLink, signData } from '../../../lib/sign';
 import { waitUntil } from '@vercel/functions';
+import { walletReady } from '../../../lib/wallet';
 
 // Fraud guard. The sign-up page charges a card, which makes it a target for
 // people testing stolen cards. So: only links made by staff at the greeter
@@ -66,7 +67,9 @@ export async function POST(req) {
       const business = (process.env.BUSINESS_NAME || process.env.NEXT_PUBLIC_BUSINESS_NAME) || 'Hoboken Car Wash';
       const origin = process.env.PUBLIC_BASE_URL || new URL(req.url).origin;
       res.receipt = { ...res.receipt, business, nextCharge: res.nextCharge, billingDay: res.billingDay };
-      res.receiptUrl = `${origin}/r?d=${signData(res.receipt)}`;
+      const tok = signData(res.receipt);
+      res.receiptUrl = `${origin}/r?d=${tok}`;
+      res.passUrl = walletReady() ? `${origin}/api/pass?d=${tok}` : null;
     }
     return ok(res);
   } catch (e) {

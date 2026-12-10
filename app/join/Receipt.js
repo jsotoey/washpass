@@ -9,7 +9,7 @@ const longDate = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00Z
 const ordinal = (n) => { if (!n) return ''; const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
 // The member's receipt: on the "You're in" screen and at its own shareable link
-export default function Receipt({ r, url, footer }) {
+export default function Receipt({ r, url, passUrl, footer }) {
   const [copied, setCopied] = useState(false);
   async function share() {
     if (!url) return;
@@ -34,7 +34,7 @@ export default function Receipt({ r, url, footer }) {
           {r.ref && <div><span>Receipt #</span><b>{String(r.ref).slice(-8).toUpperCase()}</b></div>}
         </div>
         {r.billingDay && <p className="rc-fine">Billed on the {ordinal(r.billingDay)} of every month to this card. To cancel, tell the wash at least 7 days before your next charge.</p>}
-        <WalletPass r={r} />
+        <WalletPass r={r} passUrl={passUrl} />
         <p className="rc-show">Show this at the counter. No paper needed.</p>
         {url && <button className="go" type="button" style={{ width: '100%' }} onClick={share}>{copied ? 'Link copied' : 'Share or save receipt'}</button>}
         {footer}

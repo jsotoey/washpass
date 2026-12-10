@@ -214,7 +214,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
     const r = done.receipt ? { ...done.receipt } : { business: cfg?.business || 'Hoboken Car Wash', plate, plan: done.plan, amount: done.amount, time: Date.now(), nextCharge: done.nextCharge, billingDay: done.billingDay };
     return (
       <main className="j-wrap">
-        <Receipt r={r} url={done.receiptUrl || null} footer={(
+        <Receipt r={r} url={done.receiptUrl || null} passUrl={done.passUrl || null} footer={(
           <>
             {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
             {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
