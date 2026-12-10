@@ -447,7 +447,18 @@ export default function Greeter() {
     say(`Sending ${fmt(info.plate)} to Clover…`);
     clear(true);
     const sentId = Date.now();
-    setSent({ id: sentId, plate: info.plate, state: 'sending' });
+    const member = info.status === 'member' && !info.memberWashUsed;
+    const L = info.loyaltyWashes || 10;
+    const washN = Math.min(L, (info.punches || 0) + (info.pendingPunches || 0) + 1);
+    const freeNow = !member && (info.punches || 0) >= L;
+    setSent({ id: sentId, plate: info.plate, state: 'sending', member, washN, L, freeNow });
+    // Their loyalty card QR, made while Clover opens the ticket
+    if (!member) {
+      api('/api/loyalty', { method: 'POST', body: JSON.stringify({ plate: info.plate }) })
+        .then((r) => QRCode.toDataURL(r.url, { margin: 1, width: 300 }))
+        .then((qr) => setSent((x) => (x && x.id === sentId ? { ...x, qr } : x)))
+        .catch(() => {});
+    }
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
       setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
@@ -868,11 +879,21 @@ export default function Greeter() {
         {!info && !sent && <Glance stats={stats} />}
         {!info && sent && (
           <div className="sentcard" role="status">
-            <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
+            <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.state === 'sending' ? 'Opening the ticket in Clover…' : sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
+            {sent.member ? (
+              <p className="sent-say">Member wash, nothing to pay. <b>Show your Apple Wallet pass at the counter</b>, no paper needed.</p>
+            ) : (
+              <div className="sent-loyal">
+                <div>
+                  <p className="sent-say">{sent.freeNow ? <>This one is <b>free</b>, it&apos;s their reward wash!</> : <>That&apos;s wash <b>{sent.washN} of {sent.L}</b>. {sent.L - sent.washN > 0 ? `${sent.L - sent.washN} more and the next one is free.` : 'The next one is free!'}</>}</p>
+                  <p className="sent-ask">&ldquo;Do you have our loyalty card on your phone? Scan this and take it to the counter. No need to wait for the paper slip.&rdquo;</p>
+                </div>
+                {sent.qr ? <img className="sent-qr" src={sent.qr} alt="Loyalty card QR code" /> : <div className="sent-qr sent-qr-wait" />}
+              </div>
+            )}
             <p className="sent-msg">
-              {sent.state === 'sending' && 'Opening the ticket in Clover…'}
-              {sent.state === 'printing' && 'Grab the slip at the printer (prints in about 10 seconds) and put it on the dash.'}
-              {sent.state === 'noprint' && `Ticket is open in Clover, but it didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip.`}
+              {sent.state === 'printing' && 'Prefer paper? The slip is printing at the station (about 10 seconds).'}
+              {sent.state === 'noprint' && `Ticket is open in Clover, but the slip didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip if they want paper.`}
             </p>
             <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setSent(null); setKpOpen(false); setScanning(true); }}>📷 Scan next plate</button>
             <button className="linkbtn" type="button" style={{ marginTop: 8 }} onClick={() => { setSent(null); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}>Type a plate instead</button>

@@ -376,3 +376,10 @@ button.danger { width: 100%; padding: 14px; border-radius: 14px; border: 0; back
 .glance-nums { grid-template-columns: repeat(3, 1fr) !important; }
 
 .loyal-qr { display: block; margin: 6px 0 0; font-size: 15px; }
+.sent-say { font-size: 17px; margin: 10px 0 4px; text-align: left; }
+.sent-ask { font-size: 15px; color: #475569; font-style: italic; margin: 0; text-align: left; }
+.sent-loyal { display: grid; grid-template-columns: 1fr 150px; gap: 14px; align-items: center; margin: 6px 0 4px; }
+.sent-qr { width: 150px; height: 150px; border-radius: 10px; border: 1px solid #e2e8f0; background: #fff; }
+.sent-qr-wait { background: repeating-linear-gradient(45deg, #f1f5f9 0 8px, #fff 8px 16px); }
+.sent-msg { font-size: 14px !important; color: #64748b; font-weight: 500 !important; }
+@media (max-width: 480px) { .sent-loyal { grid-template-columns: 1fr; justify-items: center; } }
