@@ -67,6 +67,13 @@ export default function Settings() {
               </select>
             </label>
             <label className="set-row">
+              <span><b>Close $0 tickets at the greeter</b><small>Member and free-loyalty washes with nothing to pay are marked paid when the slip prints. Off: the customer stops at the counter and the cashier taps Pay on the $0 order. Tickets with an upcharge (large vehicle, mats) always go to the cashier.</small></span>
+              <select className="field" value={s.autoCloseZero ? '1' : '0'} onChange={(e) => set('autoCloseZero', e.target.value === '1')}>
+                <option value="0">Off, cashier closes them</option>
+                <option value="1">On, closed automatically</option>
+              </select>
+            </label>
+            <label className="set-row">
               <span><b>Lock the greeter after</b><small>Asks for the staff PIN again after this much time with no taps.</small></span>
               <select className="field" value={s.lockMinutes} onChange={(e) => set('lockMinutes', e.target.value)}>
                 {[2, 5, 10, 15, 30, 60, 0].map((m) => <option key={m} value={m}>{m ? `${m} minutes` : 'Never'}</option>)}
