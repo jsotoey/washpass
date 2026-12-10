@@ -1,16 +1,18 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { showPlate } from '../../lib/plates';
-import WalletPass from './WalletPass';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const when = (t) => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const longDate = (iso) => (iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : null);
 const ordinal = (n) => { if (!n) return ''; const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
-// The member's receipt: on the "You're in" screen and at its own shareable link
+// After sign-up: the member's confirmation, their Wallet pass button up top,
+// and the full receipt underneath
 export default function Receipt({ r, url, passUrl, footer }) {
   const [copied, setCopied] = useState(false);
+  const [apple, setApple] = useState(true);
+  useEffect(() => { setApple(/iPhone|iPad|Macintosh/.test(navigator.userAgent)); }, []);
   async function share() {
     if (!url) return;
     try {
@@ -20,13 +22,29 @@ export default function Receipt({ r, url, passUrl, footer }) {
   }
   return (
     <div className="card rc">
-      <div className="rc-top">
-        <img src="/hoboken-logo-dark.jpg" alt={r.business} />
-      </div>
-      <div className="rc-body">
-        <div className="rc-paid"><span className="check" aria-hidden="true">✓</span><div><b className="cond">Paid {money(r.amount)}</b><span>{when(r.time)}</span></div></div>
+      <div className="rc-top"><img src="/hoboken-logo-dark.jpg" alt={r.business} /></div>
+
+      <section className="rc-hero">
+        <span className="check" aria-hidden="true">✓</span>
+        <h1 className="cond">You&apos;re in</h1>
         <p className="rc-plate cond">{showPlate(r.plate)}</p>
+        <p className="rc-sub">{r.plan}{r.covers ? ` · today's ${r.covers} is covered` : ''}</p>
+
+        {passUrl && apple && (
+          <a className="rc-wallet" href={passUrl}>
+            <span className="rc-wallet-ico" aria-hidden="true" />
+            Add to Apple Wallet
+          </a>
+        )}
+        <p className="rc-show">Show your phone at the counter. No paper needed.</p>
+        {url && <button className="ghost rc-share" type="button" onClick={share}>{copied ? 'Link copied' : 'Share or save receipt'}</button>}
+      </section>
+
+      <section className="rc-body">
+        <h2 className="rc-h cond">Receipt</h2>
         <div className="rc-rows">
+          <div><span>Paid</span><b>{money(r.amount)}</b></div>
+          <div><span>Date</span><b>{when(r.time)}</b></div>
           <div><span>Plan</span><b>{r.plan}</b></div>
           {r.covers && <div><span>Today&apos;s wash</span><b>{r.covers} · covered</b></div>}
           {r.card && <div><span>Card</span><b>{r.card}</b></div>}
@@ -34,11 +52,8 @@ export default function Receipt({ r, url, passUrl, footer }) {
           {r.ref && <div><span>Receipt #</span><b>{String(r.ref).slice(-8).toUpperCase()}</b></div>}
         </div>
         {r.billingDay && <p className="rc-fine">Billed on the {ordinal(r.billingDay)} of every month to this card. To cancel, tell the wash at least 7 days before your next charge.</p>}
-        <WalletPass r={r} passUrl={passUrl} />
-        <p className="rc-show">Show this at the counter. No paper needed.</p>
-        {url && <button className="go" type="button" style={{ width: '100%' }} onClick={share}>{copied ? 'Link copied' : 'Share or save receipt'}</button>}
         {footer}
-      </div>
+      </section>
     </div>
   );
 }

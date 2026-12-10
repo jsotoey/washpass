@@ -225,7 +225,6 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <Receipt r={r} url={done.receiptUrl || null} passUrl={done.passUrl || null} footer={(
           <>
             {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
-            {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
             {kiosk && <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} onClick={(e) => { const b = greeterBase(); if (b) { e.preventDefault(); location.href = `${b}/?plate=${encodeURIComponent(plate)}`; } }} style={{ display: 'block', textAlign: 'center', marginTop: 10, textDecoration: 'none' }}>Back to greeter</a>}
           </>
         )} />
@@ -286,7 +285,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
               )}
             </div>
             {apNote && (
-              <p className="j-apay-note">{apNote} is turned off on this demo account. On your own Clover account, customers can join with {apNote} in one tap.</p>
+              <p className="j-apay-note">{apNote} is coming soon here. Please use your card below for now.</p>
             )}
             <p className="lbl j-or">or card</p>
           </div>
