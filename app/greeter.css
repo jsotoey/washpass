@@ -325,3 +325,9 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
   .scan-view video { max-height: 38vh; }
   .sheet.scan h2 { margin: 0 0 4px; font-size: 22px; }
 }
+
+/* Scanner view matches the camera's shape */
+.sheet.scan { --scan-h: 60vh; }
+.scan-view { margin: 10px auto 0; }
+.scan-view video { width: 100%; height: 100%; max-height: none !important; object-fit: fill; }
+@media (max-width: 600px) { .sheet.scan { --scan-h: 42vh; } }
