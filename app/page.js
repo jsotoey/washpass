@@ -333,12 +333,13 @@ export default function Greeter() {
 
   // Greeter devices set to auto-scan: open the camera when the app opens or
   // comes back to the front, if no car is on screen
+  // Only on a fresh launch of the app (not when coming back from Return
+  // keys or another app): sessionStorage is cleared when the app is closed
   useEffect(() => {
-    if (needPin) return;
-    const open = () => { if (document.visibilityState === 'visible' && autoScanOn() && !infoRef.current) { setKpOpen(false); setScanning(true); } };
-    open();
-    document.addEventListener('visibilitychange', open);
-    return () => document.removeEventListener('visibilitychange', open);
+    if (needPin || !autoScanOn()) return;
+    let fresh = true;
+    try { fresh = !sessionStorage.getItem('wp-launched'); sessionStorage.setItem('wp-launched', '1'); } catch {}
+    if (fresh && !infoRef.current) { setKpOpen(false); setScanning(true); }
   }, [needPin]);
 
   // Today vs a usual same weekday, for the empty screen; refreshes every 5 min

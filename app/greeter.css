@@ -316,3 +316,12 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
   .wx-more { display: none; }
   .wxchip { padding: 4px 9px; }
 }
+
+/* Pop-ups stay below the iPhone status bar and fit the screen */
+.modal { padding-top: calc(env(safe-area-inset-top) + 16px); padding-bottom: calc(env(safe-area-inset-bottom) + 16px); align-items: center; }
+.modal > .sheet { max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px); overflow-y: auto; }
+@media (max-width: 600px) {
+  .sheet.scan { padding: 16px 14px; }
+  .scan-view video { max-height: 38vh; }
+  .sheet.scan h2 { margin: 0 0 4px; font-size: 22px; }
+}
