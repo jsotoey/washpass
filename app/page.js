@@ -441,6 +441,7 @@ export default function Greeter() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
           {live === true && <span className="tag">Live on Clover</span>}
+          <a href="/queue" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Pickup</a>
           <a href="/members" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Members</a>
           <a href="/settings" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Settings</a>
           <button type="button" className="lockbtn" onClick={lockNow} aria-label="Lock the greeter">Lock</button>

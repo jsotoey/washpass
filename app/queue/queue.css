@@ -1,0 +1,27 @@
+.q-wrap { min-height: 100vh; background: #0c2236; color: #e9f1f8; padding: max(12px, env(safe-area-inset-top)) 16px 24px; }
+.q-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1200px; margin: 0 auto 12px; }
+.q-bar h1 { margin: 0; font: 700 28px 'Barlow Condensed', sans-serif; letter-spacing: .02em; }
+.q-brand { color: #b9cadb; font-size: 15px; }
+.q-sound { border: 1px solid #ffffff33; background: transparent; color: #e9f1f8; border-radius: 999px; padding: 8px 14px; font-size: 15px; }
+.q-sound.on { background: #c6f432; color: #0c2236; border-color: #c6f432; font-weight: 700; }
+.q-cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; max-width: 1200px; margin: 0 auto; }
+@media (max-width: 760px) { .q-cols { grid-template-columns: 1fr; } }
+.q-h { display: flex; align-items: center; gap: 10px; font: 700 22px 'Barlow Condensed', sans-serif; margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; }
+.q-h b { margin-left: auto; font-size: 24px; }
+.q-h.ready { background: #c6f432; color: #0c2236; }
+.q-h.hold { background: #1e3a55; color: #e9f1f8; }
+.q-tile { border-radius: 16px; padding: 14px 16px; margin-bottom: 10px; display: grid; gap: 4px; }
+.q-tile.ready { background: #fff; color: #0c2236; border-left: 10px solid #8fb51a; }
+.q-tile.hold { background: #173149; color: #cfdbe6; }
+.q-tile.done { background: #173149; color: #8ea3b7; }
+.q-plate { font: 700 56px/1 'Barlow Condensed', sans-serif; letter-spacing: .04em; }
+.q-tile.hold .q-plate, .q-tile.done .q-plate { font-size: 40px; }
+.q-meta { font-size: 15px; opacity: .85; }
+.q-care { font-size: 15px; font-weight: 600; }
+.q-tile button { margin-top: 8px; border: 0; border-radius: 12px; padding: 14px; font-size: 20px; font-weight: 700; background: #0c2236; color: #c6f432; }
+.q-tile button.undo { background: transparent; border: 1px solid #ffffff33; color: #b9cadb; font-size: 15px; padding: 8px; }
+.q-empty { color: #8ea3b7; font-size: 17px; padding: 12px 4px; }
+.q-err { max-width: 1200px; margin: 0 auto 12px; background: #5c1d1d; color: #fff; padding: 10px 14px; border-radius: 12px; }
+.q-done { max-width: 1200px; margin: 14px auto 0; }
+.q-done summary { cursor: pointer; color: #b9cadb; font-size: 16px; padding: 8px 0; }
+.q-done-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
