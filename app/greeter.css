@@ -415,3 +415,16 @@ button.danger { width: 100%; padding: 14px; border-radius: 14px; border: 0; back
 .sz button { min-height: 46px; padding: 6px 4px; }
 .mats { margin: 6px 0 8px; padding: 6px 8px 6px 12px; }
 @media (min-width: 700px) { .pk { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; } }
+
+/* Plate box: camera button inside on the right, clear (x) just left of it */
+.platein2 { padding: 0 96px 0 44px; font-size: 36px; height: 60px; }
+.plate-cam { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 10px; border: 0; background: var(--ink, #0c2236); color: #fff; font-size: 22px; cursor: pointer; }
+.plate-in-wrap .plate-x { right: 58px; }
+@media (max-width: 600px) { .platein2 { padding: 0 88px 0 10px; font-size: 28px; height: 54px; } .plate-cam { width: 40px; height: 40px; font-size: 19px; } .plate-in-wrap .plate-x { right: 50px; } }
+
+/* Under the plate: two links stacked on the left, compact Return keys on the right */
+.under-plate { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.under-plate .plate-links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; }
+.keysbtn.keys-sm { flex: 0 0 auto; margin: 0; padding: 10px 14px; min-height: 0; gap: 10px; font-size: 16px; }
+.keysbtn.keys-sm .kb { font-size: 13px; padding: 3px 9px; }
+@media (max-width: 480px) { .under-plate { flex-direction: column; align-items: stretch; } .keysbtn.keys-sm { width: 100%; } }

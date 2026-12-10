@@ -648,6 +648,7 @@ export default function Greeter() {
                   placeholder="PLATE" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
                 />
                 {plate && <button type="button" className="plate-x" onClick={clear} aria-label="Clear plate">✕</button>}
+                <button type="button" className="plate-cam" onClick={() => { setKpOpen(false); setScanning(true); }} aria-label="Scan plate with the camera">📷</button>
               </div>
               <button className="go plate-go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>{busy ? '…' : 'Look up'}</button>
             </div>
@@ -665,31 +666,32 @@ export default function Greeter() {
               </div>
             )}
           </form>
-          <div className="plate-links">
-            <button type="button" className="linkbtn scanbtn" onClick={() => { setKpOpen(false); setScanning(true); }}>📷 Scan plate</button>
-            {touch && (usePad
-              ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>Use iPad keyboard</button></>
-              : <button type="button" className="linkbtn" onClick={() => setKb(false)}>Use plate keypad</button>)}
-            <button type="button" className="linkbtn"
-              onClick={() => setFind({ q: '', from: info && info.status === 'new' ? info.plate : null, results: null, busy: false, err: '' })}>
-              Find by email, phone or name
-            </button>
+          <div className="under-plate">
+            <div className="plate-links">
+              {touch && (usePad
+                ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Show keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>Use iPad keyboard</button></>
+                : <button type="button" className="linkbtn" onClick={() => setKb(false)}>Use plate keypad</button>)}
+              <button type="button" className="linkbtn"
+                onClick={() => setFind({ q: '', from: info && info.status === 'new' ? info.plate : null, results: null, busy: false, err: '' })}>
+                Find by email, phone or name
+              </button>
+            </div>
+            {(() => {
+              const ready = tickets.filter((t) => t.paid && !t.keys).length;
+              const unpaid = tickets.filter((t) => !t.paid && !t.keys).length;
+              return (
+                <a href="/queue" className={`keysbtn keys-sm ${ready ? 'has' : ''}`} role="button">
+                  <span>🔑 Return keys</span>
+                  <span className="keys-right">
+                    {ready > 0 && <b className="kb kb-ready">{ready} ready</b>}
+                    {unpaid > 0 && <b className="kb kb-unpaid">{unpaid} unpaid</b>}
+                    {ready === 0 && unpaid === 0 && <b className="kb">None waiting</b>}
+                    <i aria-hidden="true">›</i>
+                  </span>
+                </a>
+              );
+            })()}
           </div>
-          {(() => {
-            const ready = tickets.filter((t) => t.paid && !t.keys).length;
-            const unpaid = tickets.filter((t) => !t.paid && !t.keys).length;
-            return (
-              <a href="/queue" className={`keysbtn ${ready ? 'has' : ''}`} role="button">
-                <span>🔑 Return keys</span>
-                <span className="keys-right">
-                  {ready > 0 && <b className="kb kb-ready">{ready} ready</b>}
-                  {unpaid > 0 && <b className="kb kb-unpaid">{unpaid} unpaid</b>}
-                  {ready === 0 && unpaid === 0 && <b className="kb">No cars waiting</b>}
-                  <i aria-hidden="true">›</i>
-                </span>
-              </a>
-            );
-          })()}
           {live === false && (
             <p className="lbl" style={{ marginTop: 14 }}>Sample plates: K42LMP (member), N19TRV (past due), Y77BKD (free wash due), or any new plate.</p>
           )}
