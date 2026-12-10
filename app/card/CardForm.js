@@ -1,4 +1,12 @@
 'use client';
+// The iPad's greeter lives on its own address (its PIN is saved there); go
+// back to that one, not to this page's domain
+const greeterBase = () => {
+  try {
+    const b = new URLSearchParams(location.search).get('back') || '';
+    return /^https:\/\/(washpass-two\.vercel\.app|washpass\.getfixro\.com)$/.test(b) ? b : '';
+  } catch { return ''; }
+};
 import { useEffect, useRef, useState } from 'react';
 import '../join/join.css';
 import { showPlate } from '../../lib/plates';
@@ -56,7 +64,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
     } catch (e2) { setErr(String(e2.message || e2).replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
   }
 
-  const back = kiosk && <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 12, textDecoration: 'none' }}>Back to greeter</a>;
+  const back = kiosk && <a className="go" href={`${greeterBase()}/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 12, textDecoration: 'none' }}>Back to greeter</a>;
 
   if (done) return (
     <main className="j-wrap"><div className="card j-done">
@@ -71,7 +79,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
   return (
     <main className="j-wrap">
       {kiosk && (
-        <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
+        <a className="kiosk-x" href={`${greeterBase()}/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
       )}
       <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Update card</span></div>
       <form className="card" onSubmit={submit}>

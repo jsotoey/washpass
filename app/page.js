@@ -1130,7 +1130,7 @@ export default function Greeter() {
                 <img className="qr" src={join.qr} alt="Sign-up QR code" />
                 <p className="linkbox">{join.url}</p>
                 <p className="lbl">Waiting for payment… this screen updates on its own.</p>
-                <a className="go" href={`${join.url}&kiosk=1`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 8 }}>No phone? Sign up on this iPad</a>
+                <a className="go" href={`${join.url}&kiosk=1&back=${encodeURIComponent(typeof location !== 'undefined' ? location.origin : '')}`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 8 }}>No phone? Sign up on this iPad</a>
                 <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Close</button>
               </>
             )}
@@ -1139,7 +1139,7 @@ export default function Greeter() {
                 <h3 className="cond" style={{ fontSize: 28, margin: 0 }}>Update card</h3>
                 <p className="lbl">They scan this and type the new card. The link works for 30 minutes.</p>
                 <img className="qr" src={join.qr} alt="Update card QR code" />
-                <a className="go" href={`${join.url}&kiosk=1`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 8 }}>Update on this iPad</a>
+                <a className="go" href={`${join.url}&kiosk=1&back=${encodeURIComponent(typeof location !== 'undefined' ? location.origin : '')}`} style={{ display: 'block', textAlign: 'center', textDecoration: 'none', marginBottom: 8 }}>Update on this iPad</a>
                 <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Close</button>
               </>
             )}
@@ -1172,7 +1172,7 @@ export default function Greeter() {
               const r = await fetch('/api/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinInput }) });
               const d = await r.json();
               if (d.ok) {
-                setPinStore(pinInput); setRoleStore(d.role || 'owner'); setRole(d.role || 'owner'); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
+                setPinStore(pinInput); setErr(''); setRoleStore(d.role || 'owner'); setRole(d.role || 'owner'); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
               } else { setPinErr(d.error || 'Wrong PIN, try again.'); setPinInput(''); }
             } catch { setPinErr('No connection. Check the Wi-Fi and try again.'); } finally { setPinBusy(false); }
           }}>
