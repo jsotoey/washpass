@@ -26,7 +26,7 @@ export async function GET(req) {
     return ok({
       plans,
       live: clover.isLive(),
-      business: (process.env.BUSINESS_NAME || process.env.NEXT_PUBLIC_BUSINESS_NAME) || 'Car Wash',
+      business: (process.env.BUSINESS_NAME || process.env.NEXT_PUBLIC_BUSINESS_NAME) || 'Hoboken Car Wash',
       // Public values only: the card iframe needs these in the browser
       clover: { env: c.env, merchantId: c.mid, publicKey: (process.env.CLOVER_PUBLIC_KEY || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY) || '' },
     });
