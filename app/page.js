@@ -766,7 +766,7 @@ export default function Greeter() {
             {tickets.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
-                <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
                 <span className={t.paid || t.total === 0 ? 'tpaid' : 'topen'}>{t.paid ? 'Paid' : t.total === 0 ? 'No charge' : 'Not paid'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
               </div>
             ))}
@@ -888,7 +888,7 @@ export default function Greeter() {
             {detail.error && (<><p className="err">{detail.error.replace(/^[^:]+ failed \(\d+\): /, '')}</p><button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setDetail(null)}>Close</button></>)}
             {detail.id && (() => {
               const c = detail.customer || {};
-              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free loyalty wash' : 'Paid wash';
+              const tagName = detail.tag === 'MEMBER' ? 'Member wash' : detail.tag === 'FREEWASH' ? 'Free loyalty wash' : detail.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash';
               const state = detail.paid ? 'paid' : detail.total === 0 && !detail.beforeTax ? 'free' : detail.paymentsHidden ? 'unknown' : 'open';
               return (
                 <>
@@ -1073,7 +1073,7 @@ export default function Greeter() {
           <div className="s-biz">{biz}</div>
           <div className="s-plate">{fmt(slip.plate)}</div>
           <div className="s-pkg">{slip.pkg}</div>
-          <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
+          <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : slip.tag === 'MEMBERPAID' ? 'MEMBER EXTRA WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
           <div className="s-note">{slip.note}</div>
           {slip.care && <div className="s-note" style={{ fontWeight: 700 }}>Car: {slip.care}</div>}
           <div className="s-time">{new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</div>
