@@ -76,9 +76,10 @@ function Glance({ stats }) {
   if (!stats) return <section className="card glance"><p className="glance-line">{line}</p></section>;
   const t = stats.today;
   const ahead = stats.weeks > 0 ? Math.round(t.cars - stats.usualByNow.cars) : null;
-  // Hours to chart: 6 AM to 9 PM local
-  const first = (6 - stats.dayStartHour + 24) % 24;
-  const idx = Array.from({ length: 16 }, (_, i) => first + i);
+  const usualName = stats.basis === 'recent' ? 'day' : stats.weekday;
+  // Hours to chart: from when the business day starts, 18 hours
+  const first = 0;
+  const idx = Array.from({ length: 18 }, (_, i) => first + i);
   const top = Math.max(1, ...idx.map((i) => Math.max(stats.todayHours[i], stats.usualHours[i])));
   const lab = (i) => { const h = (stats.dayStartHour + i) % 24; return h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`; };
   return (
@@ -87,7 +88,7 @@ function Glance({ stats }) {
         <h2 className="cond">{stats.weekday} so far</h2>
         {ahead !== null && (
           <span className={`glance-vs ${ahead >= 0 ? 'up' : 'down'}`}>
-            {ahead === 0 ? 'Right on a usual ' + stats.weekday : `${Math.abs(ahead)} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${stats.weekday}`}
+            {ahead === 0 ? `Right on a usual ${usualName}` : `${Math.abs(ahead)} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${usualName}`}
           </span>
         )}
       </div>
@@ -104,11 +105,11 @@ function Glance({ stats }) {
               <span className="gc-usual" style={{ height: `${(stats.usualHours[i] / top) * 100}%` }} />
               <span className="gc-today" style={{ height: `${(stats.todayHours[i] / top) * 100}%` }} />
             </div>
-            <small>{i % 3 === first % 3 ? lab(i) : ''}</small>
+            <small>{i % 3 === 0 ? lab(i) : ''}</small>
           </div>
         ))}
       </div>
-      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {stats.weekday}{stats.weeks ? ` (last ${stats.weeks})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars, ${money(stats.usualDay.paid)}` : ''}</p>
+      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars, ${money(stats.usualDay.paid)}` : ''}</p>
       <p className="glance-line">{line}</p>
     </section>
   );
