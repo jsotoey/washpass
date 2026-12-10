@@ -238,6 +238,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
       )}
       <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Unlimited Club</span></div>
+      {/* Contact fields belong to their own form so iPhone autofill offers
+          name, email and phone together instead of treating Name as the card name */}
+      <form id="wp-contact" onSubmit={(e) => e.preventDefault()} style={{ display: 'none' }} />
       <form className="card" onSubmit={submit}>
         <div className="j-head">
           <div><p className="lbl">Membership for</p><p className="j-plate cond">{fmt(plate)}</p></div>
@@ -256,11 +259,11 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         </div>
 
         <label className="sr" htmlFor="nm">Name</label>
-        <input id="nm" name="name" className="field j-in" placeholder="Name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+        <input id="nm" form="wp-contact" name="name" className="field j-in" placeholder="Name" autoComplete="section-contact name" value={name} onChange={(e) => setName(e.target.value)} required />
         <label className="sr" htmlFor="em">Email for receipts</label>
-        <input id="em" name="email" className="field j-in" placeholder="Email for receipts" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input id="em" form="wp-contact" name="email" className="field j-in" placeholder="Email for receipts" type="email" inputMode="email" autoComplete="section-contact email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label className="sr" htmlFor="ph">Mobile, optional</label>
-        <input id="ph" name="tel" className="field j-in" placeholder="Mobile (optional)" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <input id="ph" form="wp-contact" name="tel" className="field j-in" placeholder="Mobile (optional)" type="tel" inputMode="tel" autoComplete="section-contact tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
 
         {cfg?.live && (
           <div className="j-wallets">
