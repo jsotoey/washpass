@@ -165,6 +165,9 @@ export default function Greeter() {
     else setPlate((p) => cleanPlate(p + k, state));
   };
   const [slip, setSlip] = useState(null); // last ticket, for AirPrint
+  // After a ticket: a 'grab the slip' card with a Scan next plate button,
+  // instead of popping the scanner open on its own
+  const [sent, setSent] = useState(null);
   const [biz, setBiz] = useState('Car Wash');
   useEffect(() => { fetch('/api/join').then((r) => r.json()).then((d) => d.business && setBiz(d.business)).catch(() => {}); }, []);
   const inputRef = useRef(null);
@@ -358,6 +361,7 @@ export default function Greeter() {
   }, [loadTickets]);
 
   async function lookup(p = plate, st = state) {
+    setSent(null);
     setSlip((s) => (s && s.plate !== plateKey(p, st) ? null : s));
     if (cleanPlate(p, st).length < 2) return;
     setKpOpen(false);
@@ -386,14 +390,17 @@ export default function Greeter() {
     const note = info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}`;
     setErr('');
     say(`Sending ${fmt(info.plate)} to Clover…`);
-    clear();
+    clear(true);
+    const sentId = Date.now();
+    setSent({ id: sentId, plate: info.plate, state: 'sending' });
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
+      setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
       setSlip({ plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note });
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
-      setScanning(false);
+      setScanning(false); setSent(null);
       setInfo(saved.info); setPlate(saved.plate); setPkg(saved.pkg); setSize(saved.size); setPayFull(saved.payFull); setKpOpen(false);
       if (/Daily limit/.test(e.message)) { setInfo((i) => ({ ...i, memberWashUsed: true })); setBlocked(true); }
       const msg = e.message.replace(/^[^:]+ failed \(\d+\): /, '');
@@ -402,8 +409,10 @@ export default function Greeter() {
     }
   }
 
-  function clear() {
+  function clear(noScan = false) {
     setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false);
+    if (noScan === true) { setKpOpen(false); return; }
+    setSent(null);
     if (autoScanOn()) { setKpOpen(false); setScanning(true); return; }
     if (touch) setKpOpen(true);
     setTimeout(() => inputRef.current?.focus(), 50);
@@ -738,7 +747,19 @@ export default function Greeter() {
         </section>
         )}
 
-        {!info && <Glance stats={stats} />}
+        {!info && sent && (
+          <div className="sentcard" role="status">
+            <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
+            <p className="sent-msg">
+              {sent.state === 'sending' && 'Opening the ticket in Clover…'}
+              {sent.state === 'printing' && 'Grab the slip at the printer (prints in about 10 seconds) and put it on the dash.'}
+              {sent.state === 'noprint' && `Ticket is open in Clover, but it didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip.`}
+            </p>
+            <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setSent(null); setKpOpen(false); setScanning(true); }}>📷 Scan next plate</button>
+            <button className="linkbtn" type="button" style={{ marginTop: 8 }} onClick={() => { setSent(null); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}>Type a plate instead</button>
+          </div>
+        )}
+        {!info && !sent && <Glance stats={stats} />}
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today in Clover</h2>
           {(() => {
