@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
-import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate } from '../lib/plates';
+import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
@@ -378,6 +378,27 @@ export default function Greeter() {
       setSize(d.sizes?.[0]?.id || null);
       setMode('once'); setJoinPlan(null); setShowTest(false); setMats(0);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  }
+
+  // Wrong car, wrong wash or a duplicate: delete the unpaid ticket in Clover.
+  // "Change" deletes it, then brings the car back up to pick again.
+  async function fixTicket(d, how) {
+    setDetail((x) => ({ ...x, busy: true }));
+    try {
+      await api(`/api/tickets/${d.id}`, { method: 'DELETE' });
+      setDetail(null); setSlip(null); setSent(null);
+      loadTickets();
+      if (how === 'change') {
+        say(`Old ticket for ${fmt(d.plate)} deleted. Pick the right wash and start it again.`);
+        const k = splitKey(d.plate);
+        setState(k.state); setPlate(k.plate);
+        lookup(k.plate, k.state);
+      } else {
+        say(`Ticket for ${fmt(d.plate)} deleted from Clover.`);
+      }
+    } catch (e) {
+      setDetail((x) => ({ ...x, busy: false, confirmDel: false, fixErr: e.message.replace(/^[^:]+ failed \(\d+\): /, '') }));
+    }
   }
 
   async function startTicket() {
@@ -986,6 +1007,18 @@ export default function Greeter() {
                     )}
                   </section>
 
+                  {!detail.paid && !(detail.payments || []).length && detail.tag && (
+                    <section className="ds-card ds-fix">
+                      <div className="ds-title">Made a mistake?</div>
+                      <button className="go" type="button" style={{ width: '100%' }} disabled={detail.busy} onClick={() => fixTicket(detail, 'change')}>Change wash, size or mats</button>
+                      <button className={detail.confirmDel ? 'danger' : 'ghost'} type="button" style={{ width: '100%', marginTop: 8 }} disabled={detail.busy}
+                        onClick={() => (detail.confirmDel ? fixTicket(detail, 'delete') : setDetail((x) => ({ ...x, confirmDel: true })))}>
+                        {detail.busy ? 'Working…' : detail.confirmDel ? `Tap again to delete ${fmt(detail.plate)}'s ticket` : 'Delete this ticket'}
+                      </button>
+                      {detail.fixErr && <p className="err">{detail.fixErr}</p>}
+                      <p className="lbl" style={{ marginTop: 6 }}>Removes it from Clover&apos;s open orders. Throw away the old slip.</p>
+                    </section>
+                  )}
                   <button className="ghost" type="button" style={{ width: '100%', marginTop: 4 }} onClick={() => setDetail(null)}>Close</button>
                 </>
               );

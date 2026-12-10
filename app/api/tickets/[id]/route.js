@@ -10,3 +10,11 @@ export async function GET(req, { params }) {
   if (!clover.isLive()) return ok({ error: 'Ticket details need live Clover' });
   try { return ok(await clover.ticketDetail(params.id)); } catch (e) { return fail(e); }
 }
+
+// Delete an unpaid ticket (wrong car, wrong wash, duplicate)
+export async function DELETE(req, { params }) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  if (!clover.isLive()) return ok({ error: 'Needs live Clover' });
+  try { return ok(await clover.deleteTicket(params.id)); } catch (e) { return fail(e); }
+}
