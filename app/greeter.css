@@ -19,10 +19,10 @@
 .pk button[aria-pressed='true'] { border-color: var(--ink); background: #e9f6c8; }
 .pk small { font-weight: 500; color: var(--mute); }
 .sz { display: flex; gap: 8px; margin: 6px 0 12px; }
-.sz button { flex: 1; background: var(--plate); border: 2px solid transparent; padding: 10px 6px; font-weight: 600; }
+.sz button { flex: 1; display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 58px; background: var(--plate); border: 2px solid transparent; padding: 10px 6px; font-weight: 600; }
 .sz button[aria-pressed='true'] { border-color: var(--ink); background: #e9f6c8; }
 .sz small { font-weight: 500; color: var(--mute); }
-.total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 12px; }
+.total { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; margin-bottom: 12px; }
 .total b { font-size: 30px; white-space: nowrap; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .acts .go { flex: 2; }
@@ -176,3 +176,32 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 /* One column: weather, plate, result and today's tickets share one width */
 @media (max-width: 900px) { .wx { margin: 14px 16px 0; } }
+
+.acts .go { width: 100%; }
+.sell { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; background: #fff; border: 1.5px dashed #b8c4d2; border-radius: 12px; padding: 12px 14px; color: var(--ink); }
+.sell b { display: block; font-size: 17px; }
+.sell small { color: var(--mute); font-size: 13px; }
+.sell i { font-style: normal; font-size: 26px; color: var(--mute); }
+.total span { min-width: 0; }
+
+/* Phones */
+@media (max-width: 600px) {
+  .bar { padding: 8px 12px; }
+  .g-main { padding: 10px; gap: 10px; }
+  .wx { margin: 10px 10px 0; padding: 8px 12px; }
+  .wx-days div { min-width: 40px; padding: 3px 4px; font-size: 12px; }
+  .card { padding: 14px; }
+  .plate-row { gap: 6px; }
+  .platestate2 { padding: 0 4px; font-size: 16px; }
+  .plate-go { min-width: 0; padding: 0 12px; font-size: 16px; }
+  .platein2 { height: 56px; font-size: 30px; letter-spacing: .03em; padding: 0 34px 0 10px; }
+  .plate-x { right: 6px; width: 26px; height: 26px; }
+  .pk { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .pk button { min-height: 64px; padding: 8px 4px; }
+  .pk .cond { font-size: 18px !important; line-height: 1.1; }
+  .sz { gap: 6px; }
+  .sz button { font-size: 15px; padding: 8px 4px; }
+  .sz small { font-size: 11px; }
+  .total { font-size: 14px; }
+  .total b { font-size: 26px; }
+}

@@ -334,7 +334,7 @@ export default function Greeter() {
 
   const pr0 = info ? price(info, pkg) : null;
   const sz = info?.sizes?.find((z) => z.id === size) || null;
-  const pr = pr0 && sz?.price ? { due: pr0.due + sz.price, note: `${pr0.note} + ${sz.name} ${money(sz.price)}` } : pr0;
+  const pr = pr0 && sz?.price ? { due: pr0.due + sz.price, note: `${pr0.note} · ${sz.name.replace(/\s*\(.*\)\s*/, '')} +${money(sz.price)}` } : pr0;
 
   return (
     <>
@@ -505,7 +505,9 @@ export default function Greeter() {
                   <div className="sz">
                     {info.sizes.map((z) => (
                       <button key={z.id} type="button" aria-pressed={z.id === size} onClick={() => setSize(z.id)}>
-                        {z.name}{z.price ? <small> +{money(z.price)}</small> : null}
+                        {/* "Large Vehicle (Van, Pickup, 4x4)" → "Large Vehicle", details below */}
+                        <span>{z.name.replace(/\s*\(.*\)\s*/, '')}</span>
+                        <small>{[z.name.match(/\((.*)\)/)?.[1], z.price ? `+${money(z.price)}` : null].filter(Boolean).join(' · ') || 'Standard'}</small>
                       </button>
                     ))}
                   </div>
@@ -519,15 +521,22 @@ export default function Greeter() {
                   </button>
                 ) : (
                   <button className="go" type="button" disabled={busy} onClick={startTicket}>
-                    {payFull ? `Start ticket at regular price` : 'Start ticket'}
-                  </button>
-                )}
-                {!['member', 'unknown', 'payfail'].includes(info.status) && (
-                  <button className={info.status === 'payfail' ? 'warnbtn' : 'ghost'} type="button" onClick={() => setJoin({ step: 'plan' })}>
-                    {info.status === 'payfail' || info.membership?.cancelled ? 'Re-join' : 'Join'}
+                    {payFull ? 'Start ticket at regular price' : 'Start ticket'} · {money(pr.due)}
                   </button>
                 )}
               </div>
+              {/* Selling a membership is a separate thing from today's wash */}
+              {!['member', 'unknown', 'payfail'].includes(info.status) && (() => {
+                const real = (info.plans || []).filter((pl) => !/test/i.test(pl.name));
+                const from = Math.min(...(real.length ? real : info.plans || []).map((pl) => pl.amount));
+                return (
+                  <button type="button" className="sell" onClick={() => setJoin({ step: 'plan' })}>
+                    <span><b>{info.membership?.cancelled ? 'Re-join a membership' : 'Sell a membership'}</b>
+                      <small>Unlimited washes{Number.isFinite(from) ? ` from ${money(from)}/mo` : ''} · they pay on their phone</small></span>
+                    <i aria-hidden="true">›</i>
+                  </button>
+                );
+              })()}
               {['member', 'payfail'].includes(info.status) && (
                 <details className="fold manage" open={info.status === 'payfail'}>
                   <summary>Manage membership</summary>
