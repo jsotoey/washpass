@@ -36,7 +36,7 @@ export async function POST(req) {
       score: best?.score ?? null,
       region: best?.region?.code || null,
       // "us-ca" -> "CA" when the service is sure enough of the state
-      state: best?.region?.code && /^us-[a-z]{2}$/.test(best.region.code) && (best.region.score ?? 1) >= 0.5
+      state: best?.region?.code && /^us-[a-z]{2}$/.test(best.region.code)
         ? best.region.code.slice(3).toUpperCase() : null,
     });
   } catch (e) {
