@@ -427,6 +427,23 @@ export default function Greeter() {
     setJoin({ step: 'qr', planId, url, qr });
   }
 
+  // Pick up new builds: reload when idle (no car, no modal open)
+  const idleRef = useRef(true);
+  idleRef.current = !info && !join && !scanning;
+  useEffect(() => {
+    let first = null;
+    const check = async () => {
+      try {
+        const { v } = await fetch('/api/version', { cache: 'no-store' }).then((r) => r.json());
+        if (!first) { first = v; return; }
+        if (v !== first && idleRef.current) location.reload();
+      } catch {}
+    };
+    check();
+    const t = setInterval(check, 60000);
+    return () => clearInterval(t);
+  }, []);
+
   // While the QR is up, watch for the sign-up to land
   useEffect(() => {
     if (join?.step !== 'qr' || !info) return;
@@ -1023,6 +1040,9 @@ export default function Greeter() {
                 {join.ticket === 'working' && <p className="lbl">Starting today&apos;s member ticket…</p>}
                 {(join.ticket === 'printed' || join.ticket === 'made') && (
                   <p className="joined-ticket">✓ Member ticket {join.ticket === 'printed' ? 'printed' : 'started'}{join.due === 0 ? ' · $0.00, they check out at the counter (close as WashPass)' : ` · ${money(join.due)} due at the counter`}</p>
+                )}
+                {!join.ticket && !info?.memberWashUsed && (
+                  <button className="go" type="button" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setJoin(null); startTicket(); }}>Print today&apos;s member ticket</button>
                 )}
                 {join.ticket === 'failed' && <p className="err">Couldn&apos;t start the ticket: {join.ticketErr}. Tap Next car, look up the plate and start it.</p>}
                 <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setJoin(null); if (join.ticket === 'printed' || join.ticket === 'made') clear(); }}>{join.ticket === 'printed' || join.ticket === 'made' ? 'Next car' : 'Back to ticket'}</button>
