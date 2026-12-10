@@ -181,6 +181,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   async function submit(e) {
     e.preventDefault();
     setErr('');
+    if (!name.trim() || !/@/.test(email)) { setErr('Please add your name and email.'); return; }
     if (!consent) { setErr('Please agree to the monthly charge.'); return; }
     setBusy(true);
     try {
