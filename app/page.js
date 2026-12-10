@@ -73,39 +73,37 @@ const LINES = [
   'The 11th wash is free. The smile on the 11th wash is also free.',
 ];
 
+// "9 AM", "12 PM", "5:45 PM"
+function clockLabel(h) {
+  const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+  const ap = hh >= 12 && hh < 24 ? 'PM' : 'AM';
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return mm ? `${h12}:${String(mm).padStart(2, '0')} ${ap}` : `${h12} ${ap}`;
+}
+
 function Glance({ stats }) {
   const line = LINES[Math.floor(Date.now() / 600000) % LINES.length];
   if (!stats) return <section className="card glance"><p className="glance-line">{line}</p></section>;
   const t = stats.today;
   const ahead = stats.weeks > 0 ? Math.round(t.cars - stats.usualByNow.cars) : null;
   const usualName = stats.basis === 'recent' ? 'day' : stats.weekday;
-  // Hours to chart: the business day is 18 hours from dayStartHour, but only
-  // show the stretch with cars in it (today or usual), padded an hour each
-  // side, so the open hours fill the width instead of empty early mornings
-  const all = Array.from({ length: 18 }, (_, i) => i);
-  const live = all.filter((i) => stats.todayHours[i] > 0 || stats.usualHours[i] > 0 || i === stats.nowHour);
-  const lo = live.length ? Math.max(0, Math.min(...live) - 1) : 0;
-  const hi = live.length ? Math.min(17, Math.max(...live) + 1) : 17;
-  const idx = all.slice(lo, Math.max(hi + 1, lo + 8));
-  const top = Math.max(1, ...idx.map((i) => Math.max(stats.todayHours[i], stats.usualHours[i])));
-  const lab = (i) => { const h = (stats.dayStartHour + i) % 24; return h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`; };
-  const labelEvery = idx.length > 12 ? 3 : 2;
-  // Rush hours on a usual day, and whether the next hour usually picks up
-  let peak = null;
-  if (stats.weeks) {
-    const best = idx.reduce((b, i) => (stats.usualHours[i] > stats.usualHours[b] ? i : b), idx[0]);
-    const next = stats.nowHour + 1;
-    const nextBusier = next < idx.length && stats.usualHours[next] > stats.usualHours[stats.nowHour] * 1.2 && stats.usualHours[next] >= 1;
-    if (stats.usualHours[best] > 0) peak = `Usually busiest around ${lab(best)}${nextBusier ? ' · next hour usually picks up, get ready' : ''}`;
-  }
-  // Break time: the quietest open hour still ahead today (hours a usual day
-  // has at least some cars, so it isn't after closing)
+  // One column per business hour (open to close, from Settings). Index into
+  // todayHours/usualHours is hours since dayStartHour.
+  const open = Math.floor(stats.openHour ?? 9), close = Math.ceil(stats.closeHour ?? 18);
+  const hoursOpen = Array.from({ length: Math.max(1, close - open) }, (_, k) => open + k);
+  const at = (h) => ((h - stats.dayStartHour) + 24) % 24;
+  const nowWall = (stats.dayStartHour + stats.nowHour) % 24;
+  const top = Math.max(2, ...hoursOpen.map((h) => Math.max(stats.todayHours[at(h)], stats.usualHours[at(h)])));
+  const ticks = [top, Math.round(top / 2)];
+  // Peak: the busiest usual hour and its neighbours within 70% of it
   let brk = null;
   if (stats.weeks) {
-    const open = idx.filter((i) => i > stats.nowHour && stats.usualHours[i] > 0);
-    if (open.length) {
-      const q = open.reduce((b, i) => (stats.usualHours[i] < stats.usualHours[b] ? i : b), open[0]);
-      brk = `Best time for a break: around ${lab(q)} (usually about ${Math.round(stats.usualHours[q])} car${Math.round(stats.usualHours[q]) === 1 ? '' : 's'})`;
+    const u = (h) => stats.usualHours[at(h)];
+    const ahead2 = hoursOpen.filter((h) => h > nowWall);
+    if (ahead2.length) {
+      const q = ahead2.reduce((b, h) => (u(h) < u(b) ? h : b), ahead2[0]);
+      const n = Math.round(u(q));
+      brk = `Best time for a break: around ${clockLabel(q)} (usually ${n === 0 ? 'no cars' : `about ${n} car${n === 1 ? '' : 's'}`})`;
     }
   }
   return (
@@ -114,36 +112,43 @@ function Glance({ stats }) {
         <h2 className="cond">How busy · {stats.weekday}</h2>
         {ahead !== null && (
           <span className={`glance-vs ${ahead >= 0 ? 'up' : 'down'}`}>
-            {ahead === 0 ? `Right on a usual ${usualName}` : `${Math.abs(ahead)} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${usualName}`}
+            {ahead === 0 ? `Right on a usual ${usualName}` : `${Math.abs(ahead)} car${Math.abs(ahead) === 1 ? '' : 's'} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${usualName}`}
           </span>
         )}
       </div>
       <div className="glance-nums">
-        <div><b>{t.cars}</b><small>cars</small></div>
-        <div><b>{t.members}</b><small>members</small></div>
-        <div><b>{t.open}</b><small>open</small></div>
+        <div><b>{t.cars}</b><small>cars today</small></div>
+        <div><b>{t.members}</b><small>member washes</small></div>
+        <div><b>{t.open}</b><small>not paid yet</small></div>
       </div>
-      <div className="glance-chart" style={{ gridTemplateColumns: `repeat(${idx.length}, 1fr)` }} aria-label={`Cars per hour today vs a usual ${stats.weekday}`}>
-        {idx.map((i, k) => {
-          const td = stats.todayHours[i], us = stats.usualHours[i];
-          const now = i === stats.nowHour, past = i < stats.nowHour;
-          return (
-            <div key={i} className={`gc-col${now ? ' now' : ''}${past ? ' past' : ''}`}>
-              <div className="gc-bars">
-                <span className="gc-usual" style={{ height: `${Math.max(us > 0 ? 4 : 0, (us / top) * 100)}%` }} />
-                <span className="gc-today" style={{ height: `${Math.max(td > 0 ? 4 : 0, (td / top) * 100)}%` }}>
-                  {td > 0 && (td / top) > 0.18 && <em>{td}</em>}
-                </span>
-              </div>
-              <small>{(k % labelEvery === 0 || now) ? lab(i) : ''}</small>
-            </div>
-          );
-        })}
+      <div className="glance-plot">
+        <div className="gc-axis" aria-hidden="true">
+          {ticks.map((v) => <span key={v} style={{ bottom: `${(v / top) * 100}%` }}>{v}</span>)}
+          <span style={{ bottom: 0 }}>0</span>
+        </div>
+        <div>
+          <div className="gc-area" style={{ gridTemplateColumns: `repeat(${hoursOpen.length}, 1fr)` }} aria-label={`Cars per hour today vs a usual ${usualName}, ${clockLabel(stats.openHour)} to ${clockLabel(stats.closeHour)}`}>
+            {ticks.map((v) => <i key={v} className="gc-grid" style={{ bottom: `${(v / top) * 100}%` }} />)}
+            {hoursOpen.map((h) => {
+              const td = stats.todayHours[at(h)], us = stats.usualHours[at(h)];
+              const now = h === nowWall, past = h < nowWall;
+              const th = Math.max(td > 0 ? 3 : 0, (td / top) * 100);
+              return (
+                <div key={h} className={`gc-col${now ? ' now' : ''}${past ? ' past' : ''}`}>
+                  <span className="gc-usual" style={{ height: `${Math.max(us > 0 ? 3 : 0, (us / top) * 100)}%` }} />
+                  <span className="gc-today" style={{ height: `${th}%` }} />
+                  {td > 0 && <em className="gc-n" style={{ bottom: `calc(${th}% + 3px)` }}>{td}</em>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="gc-labels" style={{ gridTemplateColumns: `repeat(${hoursOpen.length}, 1fr)` }}>
+            {hoursOpen.map((h) => <small key={h} className={h === nowWall ? 'now' : ''}>{h === open || h === 12 ? clockLabel(h) : (h % 12 || 12)}</small>)}
+          </div>
+        </div>
       </div>
-      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars` : ''}</p>
-      {peak && <p className="glance-peak">{peak}</p>}
+      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars a day` : ''} · open {clockLabel(stats.openHour)} to {clockLabel(stats.closeHour)}</p>
       {brk && <p className="glance-peak glance-break">☕ {brk}</p>}
-      <p className="glance-line">{line}</p>
     </section>
   );
 }
@@ -647,10 +652,16 @@ export default function Greeter() {
           </div>
           {(() => {
             const ready = tickets.filter((t) => t.paid && !t.keys).length;
+            const unpaid = tickets.filter((t) => !t.paid && !t.keys).length;
             return (
-              <a href="/queue" className={`keysbtn ${ready ? 'has' : ''}`}>
+              <a href="/queue" className={`keysbtn ${ready ? 'has' : ''}`} role="button">
                 <span>🔑 Return keys</span>
-                <b>{ready ? `${ready} paid, ready for pickup` : 'No paid cars waiting'}</b>
+                <span className="keys-right">
+                  {ready > 0 && <b className="kb kb-ready">{ready} ready</b>}
+                  {unpaid > 0 && <b className="kb kb-unpaid">{unpaid} unpaid</b>}
+                  {ready === 0 && unpaid === 0 && <b className="kb">No cars waiting</b>}
+                  <i aria-hidden="true">›</i>
+                </span>
               </a>
             );
           })()}

@@ -66,6 +66,23 @@ export default function Settings() {
                 {HOURS.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
               </select>
             </label>
+            <div className="set-row" style={{ display: 'block' }}>
+              <span><b>Business hours</b><small>Drives the How busy chart. 24-hour time, like 9:00 and 17:45.</small></span>
+              <div className="hours-grid">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => {
+                  const v = (s.hours && s.hours[i]) || ['', ''];
+                  const setH = (k, val) => set('hours', { ...(s.hours || {}), [i]: k === 0 ? [val, v[1]] : [v[0], val] });
+                  return (
+                    <div key={d} className="hours-row">
+                      <span>{d}</span>
+                      <input className="field" value={v[0]} placeholder="9:00" onChange={(e) => setH(0, e.target.value)} />
+                      <span className="hours-to">to</span>
+                      <input className="field" value={v[1]} placeholder="17:45" onChange={(e) => setH(1, e.target.value)} />
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
             <label className="set-row">
               <span><b>Close $0 tickets at the greeter</b><small>Member and free-loyalty washes with nothing to pay are marked paid when the slip prints. Off: the customer stops at the counter and the cashier taps Pay on the $0 order. Tickets with an upcharge (large vehicle, mats) always go to the cashier.</small></span>
               <select className="field" value={s.autoCloseZero ? '1' : '0'} onChange={(e) => set('autoCloseZero', e.target.value === '1')}>
