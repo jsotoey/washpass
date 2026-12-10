@@ -236,7 +236,7 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 @media (max-width: 600px) {
   .bar { gap: 6px 10px; }
   .bar .brand { font-size: 20px; }
-  .bar a { font-size: 13px !important; margin-right: 2px !important; }
+  .bar a { font-size: 13px !important; margin-right: 0 !important; margin-left: 8px; }
   .lockbtn { padding: 6px 12px; font-size: 14px; }
   .wxchip { margin-left: 4px; font-size: 12px; padding: 4px 8px; }
   .g-main { padding: 8px; gap: 8px; }

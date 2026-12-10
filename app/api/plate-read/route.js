@@ -22,8 +22,8 @@ export async function POST(req) {
     if (!m) return ok({ error: 'No image' });
     const form = new FormData();
     form.append('upload', new Blob([Buffer.from(m[1], 'base64')], { type: 'image/jpeg' }), 'plate.jpg');
-    // Hint the state so letters like O/0 read the right way
-    if (state) form.append('regions', `us-${String(state).toLowerCase()}`);
+    // Read any US plate; the service tells us which state it is
+    form.append('regions', 'us');
     const res = await fetch('https://api.platerecognizer.com/v1/plate-reader/', {
       method: 'POST', headers: { Authorization: `Token ${token}` }, body: form, cache: 'no-store',
     });
@@ -35,6 +35,9 @@ export async function POST(req) {
       plate: best ? String(best.plate || '').toUpperCase() : '',
       score: best?.score ?? null,
       region: best?.region?.code || null,
+      // "us-ca" -> "CA" when the service is sure enough of the state
+      state: best?.region?.code && /^us-[a-z]{2}$/.test(best.region.code) && (best.region.score ?? 1) >= 0.5
+        ? best.region.code.slice(3).toUpperCase() : null,
     });
   } catch (e) {
     return ok({ enabled: true, error: e.message });

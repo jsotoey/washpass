@@ -133,7 +133,7 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin || '' },
           body: JSON.stringify({ image: frameJpeg(v), state }),
         }).then((x) => x.json());
-        if (r.enabled && r.plate) { onRead(r.plate); return; }
+        if (r.enabled && r.plate) { onRead(r.plate, r.state || null); return; }
         if (r.enabled && !r.error) { setMiss(true); return; }
       } catch {}
       const canvas = cropFrame(v);

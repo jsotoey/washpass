@@ -345,11 +345,11 @@ export default function Greeter() {
     return () => clearInterval(t);
   }, [loadTickets]);
 
-  async function lookup(p = plate) {
-    setSlip((s) => (s && s.plate !== plateKey(p, state) ? null : s));
-    if (cleanPlate(p, state).length < 2) return;
+  async function lookup(p = plate, st = state) {
+    setSlip((s) => (s && s.plate !== plateKey(p, st) ? null : s));
+    if (cleanPlate(p, st).length < 2) return;
     setKpOpen(false);
-    const q = encodeURIComponent(plateKey(p, state));
+    const q = encodeURIComponent(plateKey(p, st));
     setBusy(true); setErr('');
     try {
       const d = await api(`/api/lookup?plate=${q}`);
@@ -736,11 +736,12 @@ export default function Greeter() {
         <PlateScanner
           onClose={() => setScanning(false)}
           state={state} pin={getPin()}
-          onRead={(read) => {
-            const p = cleanPlate(read, state);
-            setScanning(false); setPlate(p);
-            say(`Read ${p} from the camera. Check it matches the car.`);
-            lookup(p);
+          onRead={(read, readState) => {
+            const st = readState && STATES.includes(readState) ? readState : state;
+            const p = cleanPlate(read, st);
+            setScanning(false); setState(st); setPlate(p);
+            say(`Read ${p}${readState ? ` (${st})` : ''} from the camera. Check it matches the car.`);
+            lookup(p, st);
           }}
         />
       )}
