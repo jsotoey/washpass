@@ -125,6 +125,10 @@ export function autoScanOn() { try { return localStorage.getItem(AUTO_KEY) === '
 
 export default function PlateScanner({ onRead, onClose, state, pin }) {
   const [auto, setAuto] = useState(autoScanOn);
+  const [svc, setSvc] = useState(false); // Plate Recognizer set up?
+  const [hint, setHint] = useState('');
+  const busyRef = useRef(false);
+  const doneRef = useRef(false);
   const videoRef = useRef(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -134,6 +138,7 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
   useEffect(() => {
     let stop = false;
     getWorker().catch(() => {}); // start loading the reader while the camera opens
+    fetch('/api/plate-read', { headers: { 'x-staff-pin': pin || '' } }).then((r) => r.json()).then((d) => setSvc(Boolean(d.enabled))).catch(() => {});
     (async () => {
       try {
         const stream = await getStream();
@@ -150,10 +155,54 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
     return () => { stop = true; };
   }, []);
 
+  // Auto-read: when the picture holds still, send one frame to the plate
+  // service. At most one try every 1.5 s and 8 tries per car.
+  useEffect(() => {
+    if (!ready || !svc || err) return;
+    let prev = null; let still = 0; let tries = 0; let last = 0;
+    const small = document.createElement('canvas'); small.width = 48; small.height = 24;
+    const g = small.getContext('2d', { willReadFrequently: true });
+    setHint('Hold the plate in the frame…');
+    const t = setInterval(async () => {
+      const v = videoRef.current;
+      if (!v?.videoWidth || busyRef.current || doneRef.current) return;
+      const fw = v.videoWidth * FRAME_W; const fh = fw / FRAME_RATIO;
+      g.drawImage(v, (v.videoWidth - fw) / 2, (v.videoHeight - fh) / 2, fw, fh, 0, 0, 48, 24);
+      const d = g.getImageData(0, 0, 48, 24).data;
+      let diff = 0; let lo = 255; let hi = 0;
+      const cur = new Uint8Array(48 * 24);
+      for (let i = 0, k = 0; i < d.length; i += 4, k++) {
+        const y = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10; cur[k] = y;
+        if (y < lo) lo = y; if (y > hi) hi = y;
+        if (prev) diff += Math.abs(y - prev[k]);
+      }
+      const moving = !prev || diff / cur.length > 6;
+      prev = cur;
+      still = moving ? 0 : still + 1;
+      // Still for ~1 s, with some contrast in the frame (not a blank wall)
+      if (still < 2 || hi - lo < 60 || Date.now() - last < 1500 || tries >= 8) {
+        if (tries >= 8) setHint('Couldn\'t get it automatically. Tap Read plate or type it.');
+        return;
+      }
+      last = Date.now(); tries += 1; busyRef.current = true; setBusy(true); setHint('Reading…');
+      try {
+        const r = await fetch('/api/plate-read', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin || '' },
+          body: JSON.stringify({ image: frameJpeg(v), state }),
+        }).then((x) => x.json());
+        if (r.plate && (r.score ?? 0) >= 0.8 && r.plate.length >= 2) { doneRef.current = true; onRead(r.plate, r.state || null); return; }
+        setHint('Hold the plate in the frame…');
+      } catch { setHint(''); }
+      finally { busyRef.current = false; setBusy(false); still = 0; }
+    }, 500);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, svc, err]);
+
   async function read() {
     const v = videoRef.current;
     if (!v?.videoWidth) return;
-    setBusy(true); setMiss(false);
+    setBusy(true); setMiss(false); busyRef.current = true;
     try {
       // Plate Recognizer first, when it's set up; the iPad's own reader otherwise
       try {
@@ -179,7 +228,7 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
       else setMiss(true);
     } catch {
       setErr('Couldn\'t read the plate. Type it instead.');
-    } finally { setBusy(false); }
+    } finally { setBusy(false); busyRef.current = false; }
   }
 
   return (
@@ -187,11 +236,12 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
       <div className="sheet scan">
         <button type="button" className="sheet-x" aria-label="Close" onClick={onClose}>✕</button>
         <h2 className="cond">Scan plate</h2>
-        <p className="lbl">Fill the box with the plate, then tap Read plate.</p>
+        <p className="lbl">{svc ? 'Point at the plate. It reads on its own.' : 'Fill the box with the plate, then tap Read plate.'}</p>
         <div className="scan-view">
           <video ref={videoRef} playsInline muted autoPlay />
           <div className="scan-frame" style={{ width: `${FRAME_W * 100}%` }} />
         </div>
+        {hint && !err && <p className="scan-hint">{hint}</p>}
         {err && <div className="err">{err}</div>}
         {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, and try again, or type it.</div>}
         <div className="acts" style={{ marginTop: 10 }}>

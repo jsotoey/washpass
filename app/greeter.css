@@ -294,3 +294,5 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 .scan-auto { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--mute); }
 .scan-auto input { width: 20px; height: 20px; }
+
+.scan-hint { margin: 8px 0 0; font-weight: 600; color: var(--ink); }
