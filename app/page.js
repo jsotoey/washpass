@@ -1146,7 +1146,7 @@ export default function Greeter() {
                       {c.membership.covers && <div className="kv"><span>Covers</span><b>{c.membership.covers}</b></div>}
                       {c.membership.nextCharge && <div className="kv"><span>Next charge</span><b>{new Date(c.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</b></div>}
                       <div className="kv"><span>Member washes today</span><b>{c.dailyLimit > 0 ? `${c.memberWashesToday} of ${c.dailyLimit}` : 'Unlimited'}</b></div>
-                    </>) : (
+                    </>) : (<>
                       <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of {c.loyaltyWashes || 10}{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
                       <details className="ds-loyal" onToggle={async (e) => {
                         if (!e.currentTarget.open || detail.loyalQR) return;
@@ -1160,6 +1160,7 @@ export default function Greeter() {
                         {detail.loyalQR ? <img className="qr" src={detail.loyalQR} alt="Loyalty card QR code" /> : <p className="lbl">Making the code…</p>}
                         <p className="lbl">They scan it with the phone camera and can add it to Apple Wallet.</p>
                       </details>
+                    </>
                     )}
                     <div className="kv"><span>Visits today</span><b>{c.visitsToday ?? 0}</b></div>
                     {c.careNote && <div className="kv"><span>Car care</span><b>{c.careNote}</b></div>}
