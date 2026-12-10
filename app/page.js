@@ -79,11 +79,17 @@ function Glance({ stats }) {
   const t = stats.today;
   const ahead = stats.weeks > 0 ? Math.round(t.cars - stats.usualByNow.cars) : null;
   const usualName = stats.basis === 'recent' ? 'day' : stats.weekday;
-  // Hours to chart: from when the business day starts, 18 hours
-  const first = 0;
-  const idx = Array.from({ length: 18 }, (_, i) => first + i);
+  // Hours to chart: the business day is 18 hours from dayStartHour, but only
+  // show the stretch with cars in it (today or usual), padded an hour each
+  // side, so the open hours fill the width instead of empty early mornings
+  const all = Array.from({ length: 18 }, (_, i) => i);
+  const live = all.filter((i) => stats.todayHours[i] > 0 || stats.usualHours[i] > 0 || i === stats.nowHour);
+  const lo = live.length ? Math.max(0, Math.min(...live) - 1) : 0;
+  const hi = live.length ? Math.min(17, Math.max(...live) + 1) : 17;
+  const idx = all.slice(lo, Math.max(hi + 1, lo + 8));
   const top = Math.max(1, ...idx.map((i) => Math.max(stats.todayHours[i], stats.usualHours[i])));
   const lab = (i) => { const h = (stats.dayStartHour + i) % 24; return h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`; };
+  const labelEvery = idx.length > 12 ? 3 : 2;
   // Rush hours on a usual day, and whether the next hour usually picks up
   let peak = null;
   if (stats.weeks) {
@@ -117,16 +123,22 @@ function Glance({ stats }) {
         <div><b>{t.members}</b><small>members</small></div>
         <div><b>{t.open}</b><small>open</small></div>
       </div>
-      <div className="glance-chart" aria-label={`Cars per hour today vs a usual ${stats.weekday}`}>
-        {idx.map((i) => (
-          <div key={i} className={`gc-col ${i === stats.nowHour ? 'now' : ''}`}>
-            <div className="gc-bars">
-              <span className="gc-usual" style={{ height: `${(stats.usualHours[i] / top) * 100}%` }} />
-              <span className="gc-today" style={{ height: `${(stats.todayHours[i] / top) * 100}%` }} />
+      <div className="glance-chart" style={{ gridTemplateColumns: `repeat(${idx.length}, 1fr)` }} aria-label={`Cars per hour today vs a usual ${stats.weekday}`}>
+        {idx.map((i, k) => {
+          const td = stats.todayHours[i], us = stats.usualHours[i];
+          const now = i === stats.nowHour, past = i < stats.nowHour;
+          return (
+            <div key={i} className={`gc-col${now ? ' now' : ''}${past ? ' past' : ''}`}>
+              <div className="gc-bars">
+                <span className="gc-usual" style={{ height: `${Math.max(us > 0 ? 4 : 0, (us / top) * 100)}%` }} />
+                <span className="gc-today" style={{ height: `${Math.max(td > 0 ? 4 : 0, (td / top) * 100)}%` }}>
+                  {td > 0 && (td / top) > 0.18 && <em>{td}</em>}
+                </span>
+              </div>
+              <small>{(k % labelEvery === 0 || now) ? lab(i) : ''}</small>
             </div>
-            <small>{i % 3 === 0 ? lab(i) : ''}</small>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars` : ''}</p>
       {peak && <p className="glance-peak">{peak}</p>}
@@ -857,8 +869,8 @@ export default function Greeter() {
                   {members.map((t) => (
                     <div className="trow" key={`m${t.id}`} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                       <span className="p">{fmt(t.plate)}</span>
-                      <span>Member wash <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
-                      <span className="tpaid">No charge</span>
+                      <span className="tdesc"><b>Member wash</b><small>{t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                      <span className="pill pill-member">Member</span>
                     </div>
                   ))}
                 </div>
@@ -872,8 +884,10 @@ export default function Greeter() {
             {tickets.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
-                <span>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash'} <small>· {t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
-                <span className={t.paid || t.total === 0 ? 'tpaid' : 'topen'}>{t.paid ? 'Paid' : t.total === 0 ? 'No charge' : 'Not paid'}{t.total != null ? ` · ${money(t.total)}` : ''}</span>
+                <span className="tdesc"><b>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Paid wash'}</b><small>{t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>
+                <span className={`pill ${t.tag === 'MEMBER' ? 'pill-member' : t.paid || t.total === 0 ? 'pill-paid' : 'pill-open'}`}>
+                  {t.tag === 'MEMBER' ? 'Member' : t.paid ? 'Paid' : t.total === 0 ? 'No charge' : 'Not paid'}{t.total ? ` · ${money(t.total)}` : ''}
+                </span>
               </div>
             ))}
           </div>
