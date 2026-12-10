@@ -251,3 +251,4 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
   .pk { margin: 6px 0; }
   .total { padding-top: 8px; margin-bottom: 8px; }
 }
+@media (max-width: 600px) { .bar .tag:not(.warn) { display: none; } .bar { flex-wrap: nowrap; } .bar > div:last-child { flex-wrap: nowrap !important; gap: 6px !important; } }
