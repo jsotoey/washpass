@@ -697,7 +697,7 @@ export default function Greeter() {
         </section>
 
         {info && (
-        <section className="card" aria-live="polite">
+        <section key={info.plate} className="card arrive" aria-live="polite">
           {(
             <>
               <div className="head">
@@ -882,7 +882,7 @@ export default function Greeter() {
 
         {!info && !sent && <Glance stats={stats} />}
         {!info && sent && (
-          <div className="sentcard" role="status">
+          <div key={sent.id} className="sentcard arrive" role="status">
             <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.state === 'sending' ? 'Opening the ticket in Clover…' : sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
             {sent.member ? (
               <p className="sent-say">Member wash, nothing to pay. <b>Show your Apple Wallet pass at the counter</b>, no paper needed.</p>
