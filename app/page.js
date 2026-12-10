@@ -481,9 +481,20 @@ export default function Greeter() {
           setInfo(d);
           setPkg(d.membership?.covers || d.packages[0]?.name);
           setJoin((j) => ({ ...j, step: 'done', planName: d.membership?.planName, ticket: 'working' }));
-          // Today's wash is included: start the member ticket and print the
-          // slip right away, so they don't need to stop at the counter
-          if (!d.memberWashUsed) {
+          // Today's wash is included. The server starts the member ticket
+          // and prints it the moment the sign-up lands; give it a few
+          // seconds, and only start one here if it hasn't appeared.
+          let dd = d;
+          for (let i = 0; i < 4 && !(dd.memberWashesToday > 0); i++) {
+            await new Promise((r) => setTimeout(r, 2500));
+            try { dd = await api(`/api/lookup?plate=${encodeURIComponent(d.plate)}`); } catch {}
+          }
+          if (dd.memberWashesToday > 0) {
+            setInfo(dd);
+            setSlip({ plate: dd.plate, pkg: dd.membership?.covers || '', due: 0, tag: 'MEMBER', time: Date.now(), care: dd.careNote || null, note: dd.membership?.planName || 'Member' });
+            setJoin((j) => ({ ...j, ticket: 'printed', due: 0 }));
+            loadTickets();
+          } else if (!d.memberWashUsed) {
             try {
               const tk = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: d.plate, packageName: d.membership?.covers, payFull: false, sizeId: size, mats }) });
               setSlip({ plate: tk.plate, pkg: [tk.package, tk.size && tk.size !== 'Car' ? tk.size : null].filter(Boolean).join(' · '), due: tk.due, tag: tk.tag, time: Date.now(), care: d.careNote || null, note: d.membership?.planName || 'Member' });

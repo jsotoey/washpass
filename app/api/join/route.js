@@ -3,6 +3,7 @@ import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
 import { ok, fail, staffOnly } from '../../../lib/api';
 import { signLink, checkLink } from '../../../lib/sign';
+import { waitUntil } from '@vercel/functions';
 
 // Fraud guard. The sign-up page charges a card, which makes it a target for
 // people testing stolen cards. So: only links made by staff at the greeter
@@ -47,7 +48,10 @@ export async function POST(req) {
     const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
     if (tooMany(ip)) return ok({ error: 'Too many tries. Please see the greeter.' });
     if (!b.token) return ok({ error: 'Card was not captured. Try again.' });
-    return ok(await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email, phone: b.phone }));
+    const res = await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email, phone: b.phone });
+    // Print today's member slip now, after answering the phone
+    if (res?.ok && !res.subscriptionError) waitUntil(clover.joinTicket(plate));
+    return ok(res);
   } catch (e) {
     return fail(e);
   }
