@@ -236,8 +236,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
       )}
       <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Unlimited Club</span></div>
       <form className="card" onSubmit={submit}>
-        <p className="lbl">Membership for</p>
-        <p className="j-plate cond">{fmt(plate)}</p>
+        <div className="j-head">
+          <div><p className="lbl">Membership for</p><p className="j-plate cond">{fmt(plate)}</p></div>
+        </div>
 
         <div className="j-plans">
           {!cfg && !err && <p className="lbl">Loading plans…</p>}
@@ -253,16 +254,15 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
           )}
         </div>
 
-        <label className="lbl" htmlFor="nm">Name</label>
-        <input id="nm" name="name" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <label className="lbl" htmlFor="em" style={{ marginTop: 10, display: 'block' }}>Email for receipts</label>
-        <input id="em" name="email" className="field" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <label className="lbl" htmlFor="ph" style={{ marginTop: 10, display: 'block' }}>Mobile (optional, helps us find you if you change cars)</label>
-        <input id="ph" name="tel" className="field" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <label className="sr" htmlFor="nm">Name</label>
+        <input id="nm" name="name" className="field j-in" placeholder="Name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+        <label className="sr" htmlFor="em">Email for receipts</label>
+        <input id="em" name="email" className="field j-in" placeholder="Email for receipts" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <label className="sr" htmlFor="ph">Mobile, optional</label>
+        <input id="ph" name="tel" className="field j-in" placeholder="Mobile (optional)" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
 
         {cfg?.live && (
           <div className="j-wallets" style={{ display: wallets.apple || wallets.google ? 'block' : 'none' }}>
-            <p className="lbl" style={{ marginTop: 14 }}>Fast pay</p>
             <div className="j-wallet-row">
               <div id="apay-btn" className="j-wallet" style={{ display: wallets.apple ? 'block' : 'none' }} />
               <div id="gpay-btn" className="j-wallet" style={{ display: wallets.google ? 'block' : 'none' }} />
@@ -271,10 +271,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
               )}
             </div>
             {!walletReady && <p className="lbl j-wallet-hint">Fill in name, email and check the box below, then tap.</p>}
-            <p className="lbl j-or">or pay with card</p>
+            <p className="lbl j-or">or card</p>
           </div>
         )}
-        <p className="lbl" style={{ marginTop: 14 }}>Card</p>
         {cfg?.live ? (
           <div className="j-card">
             {FIELDS.map(([, id, label]) => (
@@ -288,14 +287,13 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <label className="j-consent">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           <span>
-            I authorize {cfg?.business || 'the wash'} to save this card with Clover and charge {plan ? money(plan.amount) : 'the plan price'} today,
-            then on the {ordinal(bill.billingDay)} of every month (next charge {longDate(bill.nextCharge)}) until I cancel.
-            Membership covers one car: {fmt(plate)}.
+            Charge {plan ? money(plan.amount) : 'the plan price'} today, then on the {ordinal(bill.billingDay)} of each month
+            (next {longDate(bill.nextCharge)}) until I cancel. Card saved with Clover. Covers {fmt(plate)} only.
           </span>
         </label>
 
         <details className="j-terms">
-          <summary>Membership terms</summary>
+          <summary>Terms</summary>
           <ul>
             <li>Covers one car, the plate above, for the wash package your plan includes. {cfg?.dailyLimit === 0 ? '' : 'One member wash per day.'}</li>
             <li>Billed monthly on the same day you join, to this card, until you cancel.</li>
@@ -306,10 +304,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         </details>
 
         {err && <div className="err">{err}</div>}
-        <button className="go" type="submit" disabled={busy || !plan} style={{ width: '100%', marginTop: 8 }}>
+        <button className="go" type="submit" disabled={busy || !plan} style={{ width: '100%', marginTop: 4 }}>
           {busy ? 'Processing…' : plan ? `Join for ${money(plan.amount)}/mo` : 'Join'}
         </button>
-        <p className="lbl" style={{ textAlign: 'center', marginTop: 10 }}>Secure payment by Clover.</p>
       </form>
     </main>
   );

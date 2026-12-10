@@ -52,3 +52,26 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .j-wallet-cover { position: absolute; inset: 0; background: rgba(255,255,255,.55); border: 0; border-radius: 10px; cursor: pointer; }
 .j-wallet-hint { margin-top: 6px; }
 .j-or { text-align: center; margin: 14px 0 0; }
+
+/* One-screen layout (Dec 10) */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.j-wrap { padding: calc(env(safe-area-inset-top) + 8px) 10px 16px; }
+.j-brand { padding: 6px 12px 6px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.j-brand img { width: auto; max-width: 150px; max-height: 64px; margin: 0; }
+.j-brand span { font-size: 16px; margin: 0; }
+.j-wrap form.card { padding: 12px 14px 14px; }
+.j-head .lbl { margin: 0; font-size: 12px; }
+.j-plate { font-size: 30px; margin: 0 0 8px; }
+.j-plans { gap: 6px; margin-bottom: 10px; }
+.j-plans button { padding: 10px 12px; font-size: 16px; }
+.j-plans .j-change { padding: 0; font-size: 13px; }
+.j-in { height: 44px; padding: 8px 12px; font-size: 16px; margin-bottom: 8px; }
+.j-card { grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; }
+.j-f { padding: 2px 10px 0; border-radius: 10px; }
+.j-f span { font-size: 11px; }
+.j-frame, .j-frame iframe { height: 30px !important; }
+.j-consent { margin: 10px 0 2px; font-size: 13px; line-height: 1.35; gap: 8px; }
+.j-terms { margin: 4px 0 8px; font-size: 13px; }
+.j-wallet-hint { margin-top: 4px; font-size: 12px; }
+.j-or { margin: 8px 0 6px; font-size: 12px; }
+.j-wrap .go { padding: 13px 16px; }
