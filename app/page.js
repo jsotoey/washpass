@@ -84,10 +84,18 @@ function Glance({ stats }) {
   const idx = Array.from({ length: 18 }, (_, i) => first + i);
   const top = Math.max(1, ...idx.map((i) => Math.max(stats.todayHours[i], stats.usualHours[i])));
   const lab = (i) => { const h = (stats.dayStartHour + i) % 24; return h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`; };
+  // Rush hours on a usual day, and whether the next hour usually picks up
+  let peak = null;
+  if (stats.weeks) {
+    const best = idx.reduce((b, i) => (stats.usualHours[i] > stats.usualHours[b] ? i : b), idx[0]);
+    const next = stats.nowHour + 1;
+    const nextBusier = next < idx.length && stats.usualHours[next] > stats.usualHours[stats.nowHour] * 1.2 && stats.usualHours[next] >= 1;
+    if (stats.usualHours[best] > 0) peak = `Usually busiest around ${lab(best)}${nextBusier ? ' · next hour usually picks up, get ready' : ''}`;
+  }
   return (
     <section className="card glance">
       <div className="glance-head">
-        <h2 className="cond">{stats.weekday} so far</h2>
+        <h2 className="cond">How busy · {stats.weekday}</h2>
         {ahead !== null && (
           <span className={`glance-vs ${ahead >= 0 ? 'up' : 'down'}`}>
             {ahead === 0 ? `Right on a usual ${usualName}` : `${Math.abs(ahead)} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${usualName}`}
@@ -97,7 +105,6 @@ function Glance({ stats }) {
       <div className="glance-nums">
         <div><b>{t.cars}</b><small>cars</small></div>
         <div><b>{t.members}</b><small>members</small></div>
-        {t.paid != null && <div><b>{money(t.paid)}</b><small>paid</small></div>}
         <div><b>{t.open}</b><small>open</small></div>
       </div>
       <div className="glance-chart" aria-label={`Cars per hour today vs a usual ${stats.weekday}`}>
@@ -111,7 +118,8 @@ function Glance({ stats }) {
           </div>
         ))}
       </div>
-      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars${stats.usualDay.paid != null ? `, ${money(stats.usualDay.paid)}` : ''}` : ''}</p>
+      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars` : ''}</p>
+      {peak && <p className="glance-peak">{peak}</p>}
       <p className="glance-line">{line}</p>
     </section>
   );
@@ -466,6 +474,16 @@ export default function Greeter() {
   // 2s (today's orders for this plate). The server prints the member slip
   // itself the moment the sign-up goes through; the iPad only steps in if
   // that ticket hasn't shown up 10 seconds later.
+  // How busy: cars per hour today vs a usual same weekday (no money; the
+  // server strips totals for staff anyway). Refreshes every 5 min.
+  useEffect(() => {
+    if (needPin) return;
+    const load = () => api('/api/stats').then((d) => setStats(d.stats)).catch(() => {});
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [api, needPin]);
+
   useEffect(() => {
     if (join?.step !== 'qr' || !info) return;
     const plateNow = info.plate;
@@ -802,6 +820,7 @@ export default function Greeter() {
         </section>
         )}
 
+        {!info && !sent && <Glance stats={stats} />}
         {!info && sent && (
           <div className="sentcard" role="status">
             <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
