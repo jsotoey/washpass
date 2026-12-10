@@ -75,3 +75,7 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .j-wallet-hint { margin-top: 4px; font-size: 12px; }
 .j-or { margin: 8px 0 6px; font-size: 12px; }
 .j-wrap .go { padding: 13px 16px; }
+.j-head { display: flex; justify-content: space-between; align-items: flex-end; }
+.j-change2 { font-size: 13px; margin-bottom: 10px; }
+.j-wallet { min-height: 0; }
+.j-wallet iframe { min-height: 0; }

@@ -238,6 +238,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
       <form className="card" onSubmit={submit}>
         <div className="j-head">
           <div><p className="lbl">Membership for</p><p className="j-plate cond">{fmt(plate)}</p></div>
+          {cfg && !changing && <button type="button" className="linkbtn j-change2" onClick={() => setChanging(true)}>Change plan</button>}
         </div>
 
         <div className="j-plans">
@@ -249,9 +250,6 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
               <span>{p.name}</span><b>{money(p.amount)}/mo</b>
             </button>
           ))}
-          {cfg && !changing && (
-            <button type="button" className="linkbtn j-change" onClick={() => setChanging(true)}>Change plan</button>
-          )}
         </div>
 
         <label className="sr" htmlFor="nm">Name</label>
@@ -270,7 +268,6 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
                 <button type="button" className="j-wallet-cover" onClick={() => setErr('Fill in your name and email and check the box below first.')} aria-label="Fill in name, email and the agreement first" />
               )}
             </div>
-            {!walletReady && <p className="lbl j-wallet-hint">Fill in name, email and check the box below, then tap.</p>}
             <p className="lbl j-or">or card</p>
           </div>
         )}
