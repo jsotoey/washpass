@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
+import PlateScanner from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate } from '../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -52,6 +53,7 @@ export default function Greeter() {
   const [info, setInfo] = useState(null);
   const [pkg, setPkg] = useState('');
   const [size, setSize] = useState(null);
+  const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
@@ -398,6 +400,7 @@ export default function Greeter() {
             )}
           </form>
           <div className="plate-links">
+            <button type="button" className="linkbtn scanbtn" onClick={() => { setKpOpen(false); setScanning(true); }}>📷 Scan plate</button>
             {touch && (usePad
               ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>Use iPad keyboard</button></>
               : <button type="button" className="linkbtn" onClick={() => setKb(false)}>Use plate keypad</button>)}
@@ -592,6 +595,17 @@ export default function Greeter() {
         </section>
       </div>
 
+      {scanning && (
+        <PlateScanner
+          onClose={() => setScanning(false)}
+          onRead={(read) => {
+            const p = cleanPlate(read, state);
+            setScanning(false); setPlate(p);
+            say(`Read ${p} from the camera. Check it matches the car.`);
+            lookup(p);
+          }}
+        />
+      )}
       {tool && info && (
         <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setTool(null)}>
           <div className="sheet">

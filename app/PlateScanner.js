@@ -1,0 +1,159 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+
+// Camera plate reader. Opens the back camera with a plate-shaped frame; on
+// "Read plate" it crops the frame, cleans up the image and reads it on the
+// device (tesseract.js). No photos are stored or sent anywhere.
+
+// US plates are about 2:1. The frame is 80% of the video's width.
+const FRAME_W = 0.8;
+const FRAME_RATIO = 2;
+
+let workerPromise = null;
+function getWorker() {
+  if (!workerPromise) {
+    workerPromise = (async () => {
+      const { createWorker } = await import('tesseract.js');
+      // All reader files are served from WashPass itself, not a CDN
+      const w = await createWorker('eng', 1, {
+        workerPath: '/ocr/worker.min.js', corePath: '/ocr', langPath: '/ocr',
+      });
+      await w.setParameters({
+        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+        tessedit_pageseg_mode: '6', // one block of text: read best on test plates
+      });
+      return w;
+    })().catch((e) => { workerPromise = null; throw e; });
+  }
+  return workerPromise;
+}
+
+// Pick the plate number: the tallest line of 4-8 letters/digits wins, since
+// the number is the biggest text on a plate ("Garden State" is smaller).
+export function pickPlate(data) {
+  const cands = [];
+  for (const l of data?.lines || []) {
+    const t = String(l.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const h = (l.bbox?.y1 || 0) - (l.bbox?.y0 || 0);
+    if (t.length >= 4 && t.length <= 8) cands.push({ t, h, c: l.confidence || 0 });
+  }
+  for (const w of data?.words || []) {
+    const t = String(w.text || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const h = (w.bbox?.y1 || 0) - (w.bbox?.y0 || 0);
+    if (t.length >= 2 && t.length <= 8) cands.push({ t, h, c: w.confidence || 0, word: true });
+  }
+  if (!cands.length) return '';
+  // A plate split in two words ("ABC 1234"): join the two tallest neighbours
+  const tall = Math.max(...cands.map((c) => c.h));
+  const big = cands.filter((c) => c.h >= tall * 0.7);
+  const line = big.filter((c) => !c.word).sort((a, b) => b.h - a.h || b.c - a.c)[0];
+  if (line) return line.t;
+  const joined = big.filter((c) => c.word).map((c) => c.t).join('');
+  return joined.length >= 4 ? joined.slice(0, 8) : '';
+}
+
+function cropFrame(video) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const w = Math.round(vw * FRAME_W);
+  const h = Math.round(w / FRAME_RATIO);
+  const x = Math.round((vw - w) / 2);
+  const y = Math.round((vh - h) / 2);
+  const scale = Math.min(1, 1000 / w);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * scale);
+  c.height = Math.round(h * scale);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(video, x, y, w, h, 0, 0, c.width, c.height);
+  // Grey and stretch the contrast so dark letters stand out
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  let lo = 255, hi = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+    d[i] = v;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  const span = Math.max(1, hi - lo);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = ((d[i] - lo) * 255 / span) | 0;
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+export default function PlateScanner({ onRead, onClose }) {
+  const videoRef = useRef(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [miss, setMiss] = useState(false);
+
+  useEffect(() => {
+    let stream;
+    let stop = false;
+    getWorker().catch(() => {}); // start loading the reader while the camera opens
+    (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+        });
+        if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const v = videoRef.current;
+        v.srcObject = stream;
+        await v.play();
+        setReady(true);
+      } catch (e) {
+        setErr(/denied|NotAllowed/i.test(String(e?.name || e)) ? 'Camera access is off. Allow the camera for this site in Settings › Safari › Camera, then try again.' : 'Couldn\'t open the camera on this device.');
+      }
+    })();
+    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
+  }, []);
+
+  async function read() {
+    const v = videoRef.current;
+    if (!v?.videoWidth) return;
+    setBusy(true); setMiss(false);
+    try {
+      const canvas = cropFrame(v);
+      const w = await getWorker();
+      let { data } = await w.recognize(canvas);
+      let plate = pickPlate(data);
+      if (!plate) {
+        // Second try in "sparse text" mode, then put the setting back
+        await w.setParameters({ tessedit_pageseg_mode: '11' });
+        ({ data } = await w.recognize(canvas));
+        plate = pickPlate(data);
+        await w.setParameters({ tessedit_pageseg_mode: '6' });
+      }
+      if (plate) onRead(plate);
+      else setMiss(true);
+    } catch {
+      setErr('Couldn\'t read the plate. Type it instead.');
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a plate" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet scan">
+        <button type="button" className="sheet-x" aria-label="Close" onClick={onClose}>✕</button>
+        <h2 className="cond">Scan plate</h2>
+        <p className="lbl">Fill the box with the plate, then tap Read plate.</p>
+        <div className="scan-view">
+          <video ref={videoRef} playsInline muted autoPlay />
+          <div className="scan-frame" style={{ width: `${FRAME_W * 100}%` }} />
+        </div>
+        {err && <div className="err">{err}</div>}
+        {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, and try again, or type it.</div>}
+        <div className="acts" style={{ marginTop: 10 }}>
+          <button type="button" className="go" disabled={!ready || busy || Boolean(err)} onClick={read}>
+            {busy ? 'Reading…' : ready ? 'Read plate' : 'Opening camera…'}
+          </button>
+          <button type="button" className="ghost" onClick={onClose}>Type it instead</button>
+        </div>
+      </div>
+    </div>
+  );
+}
