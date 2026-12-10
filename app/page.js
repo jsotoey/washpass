@@ -425,13 +425,27 @@ export default function Greeter() {
       try {
         const d = await api(`/api/lookup?plate=${encodeURIComponent(info.plate)}`);
         if (d.status === 'member') {
+          clearInterval(t);
           setInfo(d);
           setPkg(d.membership?.covers || d.packages[0]?.name);
-          setJoin((j) => ({ ...j, step: 'done', planName: d.membership?.planName }));
+          setJoin((j) => ({ ...j, step: 'done', planName: d.membership?.planName, ticket: 'working' }));
+          // Today's wash is included: start the member ticket and print the
+          // slip right away, so they don't need to stop at the counter
+          if (!d.memberWashUsed) {
+            try {
+              const tk = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: d.plate, packageName: d.membership?.covers, payFull: false, sizeId: size, mats }) });
+              setSlip({ plate: tk.plate, pkg: [tk.package, tk.size && tk.size !== 'Car' ? tk.size : null].filter(Boolean).join(' · '), due: tk.due, tag: tk.tag, time: Date.now(), care: d.careNote || null, note: d.membership?.planName || 'Member' });
+              setJoin((j) => ({ ...j, ticket: tk.printed ? 'printed' : 'made', due: tk.due, paid: tk.autoPaid }));
+              loadTickets();
+            } catch (e) { setJoin((j) => ({ ...j, ticket: 'failed', ticketErr: e.message.replace(/^[^:]+ failed \(\d+\): /, '') })); }
+          } else {
+            setJoin((j) => ({ ...j, ticket: null }));
+          }
         }
       } catch {}
     }, 3000);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [join?.step, info, api]);
 
   const pr0 = info ? price(info, pkg) : null;
@@ -985,7 +999,12 @@ export default function Greeter() {
               <>
                 <h3 className="cond" style={{ fontSize: 30, margin: '0 0 6px', color: 'var(--ok)' }}>They&apos;re in</h3>
                 <p>{fmt(info.plate)} is now on {join.planName}. Today&apos;s wash is covered.</p>
-                <button className="go" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Back to ticket</button>
+                {join.ticket === 'working' && <p className="lbl">Starting today&apos;s member ticket…</p>}
+                {(join.ticket === 'printed' || join.ticket === 'made') && (
+                  <p className="joined-ticket">✓ Member ticket {join.ticket === 'printed' ? 'printed' : 'started'}{join.due === 0 ? (join.paid ? ' · paid by membership, no stop at the counter' : ' · $0.00, close it as WashPass at the counter') : ` · ${money(join.due)} due at the counter`}</p>
+                )}
+                {join.ticket === 'failed' && <p className="err">Couldn&apos;t start the ticket: {join.ticketErr}. Tap Next car, look up the plate and start it.</p>}
+                <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setJoin(null); if (join.ticket === 'printed' || join.ticket === 'made') clear(); }}>{join.ticket === 'printed' || join.ticket === 'made' ? 'Next car' : 'Back to ticket'}</button>
               </>
             )}
           </div>

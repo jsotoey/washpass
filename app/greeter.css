@@ -331,3 +331,5 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .scan-view { margin: 10px auto 0; }
 .scan-view video { width: 100%; height: 100%; max-height: none !important; object-fit: fill; }
 @media (max-width: 600px) { .sheet.scan { --scan-h: 42vh; } }
+
+.joined-ticket { background: #e9f6c8; color: #3c5a0a; font-weight: 700; padding: 10px 12px; border-radius: 12px; margin: 8px 0 12px; }
