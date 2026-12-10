@@ -149,7 +149,7 @@ export default function PlateScanner({ onRead, onClose }) {
         {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, and try again, or type it.</div>}
         <div className="acts" style={{ marginTop: 10 }}>
           <button type="button" className="go" disabled={!ready || busy || Boolean(err)} onClick={read}>
-            {busy ? 'Reading…' : ready ? 'Read plate' : 'Opening camera…'}
+            {busy ? 'Reading…' : err ? 'Camera unavailable' : ready ? 'Read plate' : 'Opening camera…'}
           </button>
           <button type="button" className="ghost" onClick={onClose}>Type it instead</button>
         </div>
