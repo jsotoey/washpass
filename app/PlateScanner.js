@@ -84,14 +84,23 @@ function cropFrame(video) {
   return c;
 }
 
-// Whole frame, downsized, as a JPEG for the plate service
+// The green frame plus a margin, as a JPEG for the plate service. Only what
+// the greeter aimed at: other cars or plates around it are cut out.
 function frameJpeg(video) {
-  const scale = Math.min(1, 1280 / video.videoWidth);
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const fw = vw * FRAME_W;
+  const fh = fw / FRAME_RATIO;
+  const w = Math.min(vw, fw * 1.15);
+  const h = Math.min(vh, fh * 1.5);
+  const x = (vw - w) / 2;
+  const y = (vh - h) / 2;
+  const scale = Math.min(1, 1280 / w);
   const c = document.createElement('canvas');
-  c.width = Math.round(video.videoWidth * scale);
-  c.height = Math.round(video.videoHeight * scale);
-  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85);
+  c.width = Math.round(w * scale);
+  c.height = Math.round(h * scale);
+  c.getContext('2d').drawImage(video, x, y, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88);
 }
 
 const AUTO_KEY = 'wp-autoscan';

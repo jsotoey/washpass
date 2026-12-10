@@ -29,7 +29,16 @@ export async function POST(req) {
     });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) return ok({ enabled: true, error: j?.detail || `Plate service ${res.status}` });
-    const best = (j.results || []).sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+    // Several plates in view: take the biggest one nearest the middle (what
+    // the greeter aimed at), not just the most confident read
+    const W = j.image_width || 1; const H = j.image_height || 1;
+    const rank = (r) => {
+      const b = r.box || {};
+      const area = Math.max(0, (b.xmax - b.xmin) * (b.ymax - b.ymin)) / (W * H);
+      const cx = ((b.xmin + b.xmax) / 2) / W - 0.5; const cy = ((b.ymin + b.ymax) / 2) / H - 0.5;
+      return area * 4 + (r.score || 0) - Math.hypot(cx, cy);
+    };
+    const best = (j.results || []).filter((r) => (r.score || 0) >= 0.5).sort((a, b) => rank(b) - rank(a))[0];
     return ok({
       enabled: true,
       plate: best ? String(best.plate || '').toUpperCase() : '',
