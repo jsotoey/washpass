@@ -8,9 +8,18 @@ import './queue.css';
 const pin = () => { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } };
 const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 
+// One shared AudioContext. Browsers only let audio start after a user tap on
+// the page, so when the chime was left on, the first tap anywhere arms it.
+let ctx = null;
+function audio() {
+  if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
+}
 function chime() {
+  const a = audio();
+  if (!a) return;
   try {
-    const a = new (window.AudioContext || window.webkitAudioContext)();
     [880, 1320].forEach((f, i) => {
       const o = a.createOscillator(); const g = a.createGain();
       o.frequency.value = f; o.connect(g); g.connect(a.destination);
@@ -20,11 +29,14 @@ function chime() {
     });
   } catch {}
 }
+const SOUND_KEY = 'wp_chime';
+const savedSound = () => { try { return localStorage.getItem(SOUND_KEY) === '1'; } catch { return false; } };
 
 export default function Queue() {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const [sound, setSound] = useState(false);
+  const [armed, setArmed] = useState(true);
   const [busy, setBusy] = useState(null);
   const [showDone, setShowDone] = useState(false);
   const seenPaid = useRef(null);
@@ -44,6 +56,27 @@ export default function Queue() {
   }, [sound]);
 
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]);
+
+  // Remember the chime across visits. If it was on, audio is blocked until the
+  // first tap on this page load, so arm it on that tap.
+  useEffect(() => {
+    if (!savedSound()) return;
+    setSound(true);
+    const a = audio();
+    if (a && a.state === 'running') return;
+    setArmed(false);
+    const arm = () => { const c = audio(); if (c) c.resume().then(() => setArmed(true)).catch(() => {}); };
+    window.addEventListener('pointerdown', arm, { once: true });
+    window.addEventListener('keydown', arm, { once: true });
+    return () => { window.removeEventListener('pointerdown', arm); window.removeEventListener('keydown', arm); };
+  }, []);
+
+  function toggleSound() {
+    const next = !sound;
+    setSound(next);
+    try { localStorage.setItem(SOUND_KEY, next ? '1' : '0'); } catch {}
+    if (next) { setArmed(true); chime(); }
+  }
 
   async function keys(id, on) {
     setBusy(id);
@@ -85,8 +118,8 @@ export default function Queue() {
       <header className="q-bar">
         <a href="/" className="q-brand">← WashPass</a>
         <h1>Return keys</h1>
-        <button type="button" className={`q-sound ${sound ? 'on' : ''}`} onClick={() => { setSound((s) => !s); if (!sound) chime(); }}>
-          {sound ? '🔔 Chime on' : '🔕 Tap for chime'}
+        <button type="button" className={`q-sound ${sound ? 'on' : ''}`} onClick={toggleSound}>
+          {sound ? (armed ? '🔔 Chime on' : '🔔 Chime on · tap to arm') : '🔕 Tap for chime'}
         </button>
       </header>
       {err && <div className="q-err">{err}</div>}
