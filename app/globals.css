@@ -34,3 +34,8 @@ input.field { width: 100%; min-height: 50px; border: 1px solid var(--line); bord
 .set-row small { color: #667; font-size: 13px; }
 .set-row .field { width: 130px; flex: none; text-align: center; }
 .ok-msg { color: #1e7a45; font-weight: 600; }
+
+/* Every screen: keep the top bar clear of the clock, Wi-Fi and battery
+   (iPhone notch and iPad status bar), and content clear of the home bar */
+.bar { padding-top: calc(env(safe-area-inset-top) + 14px); padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+body { padding-bottom: env(safe-area-inset-bottom); }

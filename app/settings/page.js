@@ -17,7 +17,7 @@ export default function Settings() {
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': pin() } }).then((r) => r.json()).then((d) => {
       if (d.error) { setErr(d.error === 'Wrong or missing staff PIN' ? 'Open the greeter and enter the staff PIN first.' : d.error); return; }
-      setS(d.settings); setPlans(d.plans); setOwnerPinSet(d.ownerPinSet);
+      setS(d.settings); setPlans(d.plans); setOwnerPinSet(d.ownerPinSet && !d.owner);
     }).catch((e) => setErr(e.message));
   }, []);
 

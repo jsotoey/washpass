@@ -11,6 +11,7 @@ export default function Members() {
   const [err, setErr] = useState('');
   const [pin, setPin] = useState('');
   const [q, setQ] = useState('');
+  const [owner, setOwner] = useState(false);
 
   async function load(p) {
     setErr('');
@@ -21,7 +22,7 @@ export default function Members() {
     } catch { setErr('Couldn\'t reach Clover. Try again.'); return; }
     if (res.status === 401) { setErr('Enter the staff PIN.'); return; }
     if (j.error) { setErr(j.error); return; }
-    setRows(j.members);
+    setRows(j.members); setOwner(j.owner !== false);
   }
   useEffect(() => { load(); }, []);
 
@@ -43,7 +44,7 @@ export default function Members() {
         {!rows && !err && <div className="card" style={{ color: '#667' }}>Loading members from Clover…</div>}
         {rows && (
           <div className="card">
-            <h2 className="cond" style={{ margin: '0 0 4px' }}>{active.length} active · {money(monthly)}/month</h2>
+            <h2 className="cond" style={{ margin: '0 0 4px' }}>{active.length} active{owner ? ` · ${money(monthly)}/month` : ''}</h2>
             <input className="field" placeholder="Search plate or name" value={q} onChange={(e) => setQ(e.target.value)} style={{ margin: '10px 0' }} />
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
               <thead><tr style={{ textAlign: 'left', color: '#667' }}><th>Plate</th><th>Name</th><th>Plan</th><th>Joined</th><th>Next charge</th><th>Status</th></tr></thead>
@@ -52,7 +53,7 @@ export default function Members() {
                   <tr key={r.subscriptionId} style={{ borderTop: '1px solid #e3e8ef' }}>
                     <td className="cond" style={{ padding: '8px 4px', fontSize: 18 }}>{fmt(r.plate)}</td>
                     <td>{r.name}</td>
-                    <td>{r.plan} · {money(r.amount)}</td>
+                    <td>{r.plan}{r.amount != null ? ` · ${money(r.amount)}` : ''}</td>
                     <td>{day(r.joined)}</td>
                     <td>{r.status === 'ACTIVE' ? day(r.nextCharge) : ''}</td>
                     <td style={{ color: r.status === 'ACTIVE' ? 'var(--ok)' : r.status === 'CANCELLED' ? '#667' : 'var(--bad)' }}>{r.status.toLowerCase()}</td>

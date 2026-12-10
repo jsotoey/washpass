@@ -1,5 +1,5 @@
 import * as clover from '../../../lib/clover';
-import { ok, fail, staffOnly } from '../../../lib/api';
+import { ok, fail, staffOnly, isOwner } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +9,7 @@ export async function GET(req) {
   if (denied) return denied;
   try {
     const [s, plans] = await Promise.all([clover.loadSettings(true), clover.getPlans().catch(() => [])]);
-    return ok({ settings: s, plans: plans.map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN) });
+    return ok({ settings: s, plans: plans.map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), owner: isOwner(req) });
   } catch (e) { return fail(e); }
 }
 
@@ -17,7 +17,7 @@ export async function GET(req) {
 export async function PUT(req) {
   const owner = process.env.OWNER_PIN;
   if (owner) {
-    if (req.headers.get('x-owner-pin') !== owner) return ok({ error: 'Owner PIN needed to change settings.' });
+    if (!isOwner(req)) return ok({ error: 'Owner PIN needed to change settings.' });
   } else {
     const denied = staffOnly(req);
     if (denied) return denied;

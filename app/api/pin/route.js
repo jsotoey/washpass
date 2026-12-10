@@ -18,9 +18,14 @@ export async function POST(req) {
   }
   const { pin } = await req.json().catch(() => ({}));
   const want = process.env.STAFF_PIN;
+  const owner = process.env.OWNER_PIN;
+  if (owner && String(pin || '') === owner) {
+    tries.delete(ip);
+    return NextResponse.json({ ok: true, role: 'owner' });
+  }
   if (!want || String(pin || '') === want) {
     tries.delete(ip);
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, role: owner ? 'staff' : 'owner' });
   }
   recent.push(now);
   tries.set(ip, recent);

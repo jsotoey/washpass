@@ -24,6 +24,8 @@ const LABEL = { member: 'Active member', payfail: 'Payment failed', regular: 'No
 
 function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } }
 function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
+function getRole() { try { return localStorage.getItem('wp_role') || 'owner'; } catch { return 'owner'; } }
+function setRoleStore(r) { try { localStorage.setItem('wp_role', r); } catch {} }
 
 // Which wash a plan includes: the package whose words all appear in the
 // plan name ("Super Wash Unlimited" → Super Wash), same rule as the server
@@ -95,7 +97,7 @@ function Glance({ stats }) {
       <div className="glance-nums">
         <div><b>{t.cars}</b><small>cars</small></div>
         <div><b>{t.members}</b><small>members</small></div>
-        <div><b>{money(t.paid)}</b><small>paid</small></div>
+        {t.paid != null && <div><b>{money(t.paid)}</b><small>paid</small></div>}
         <div><b>{t.open}</b><small>open</small></div>
       </div>
       <div className="glance-chart" aria-label={`Cars per hour today vs a usual ${stats.weekday}`}>
@@ -109,7 +111,7 @@ function Glance({ stats }) {
           </div>
         ))}
       </div>
-      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars, ${money(stats.usualDay.paid)}` : ''}</p>
+      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars${stats.usualDay.paid != null ? `, ${money(stats.usualDay.paid)}` : ''}` : ''}</p>
       <p className="glance-line">{line}</p>
     </section>
   );
@@ -146,6 +148,9 @@ export default function Greeter() {
   const [detail, setDetail] = useState(null); // ticket detail sheet
   const [tool, setTool] = useState(null); // cancel / change-plate sheet
   const [find, setFind] = useState(null); // search by email, phone or name
+  // Owner sees money and Settings; staff don't (the server enforces it too)
+  const [role, setRole] = useState('owner');
+  useEffect(() => { setRole(getRole()); }, []);
   // On the iPad the plate box uses the big keypad below instead of the
   // iPad keyboard (no switching between letters and numbers).
   const [touch, setTouch] = useState(false);
@@ -522,7 +527,8 @@ export default function Greeter() {
             <div className="gear-menu">
               <a href="/queue">🔑 Return keys</a>
               <a href="/members">Members</a>
-              <a href="/settings">Settings</a>
+              {role === 'owner' && <a href="/settings">Settings</a>}
+              <span className="gear-role">Signed in as {role === 'owner' ? 'owner' : 'staff'}</span>
             </div>
           </details>
           <button type="button" className="lockbtn" onClick={lockNow} aria-label="Lock the greeter">Lock</button>
@@ -1141,11 +1147,11 @@ export default function Greeter() {
               const r = await fetch('/api/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinInput }) });
               const d = await r.json();
               if (d.ok) {
-                setPinStore(pinInput); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
+                setPinStore(pinInput); setRoleStore(d.role || 'owner'); setRole(d.role || 'owner'); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
               } else { setPinErr(d.error || 'Wrong PIN, try again.'); setPinInput(''); }
             } catch { setPinErr('No connection. Check the Wi-Fi and try again.'); } finally { setPinBusy(false); }
           }}>
-            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Locked · Staff PIN</h3>
+            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Locked · Enter your PIN</h3>
             <div style={{ position: 'relative' }}>
               <input className="field" type={pinShow ? 'text' : 'password'} inputMode="numeric" value={pinInput} autoFocus aria-label="Staff PIN"
                 style={{ paddingRight: 70, borderColor: pinErr ? 'var(--bad)' : undefined }}

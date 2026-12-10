@@ -55,7 +55,7 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 /* One-screen layout (Dec 10) */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.j-wrap { padding: calc(env(safe-area-inset-top) + 8px) 10px 16px; }
+.j-wrap { padding: calc(env(safe-area-inset-top) + 16px) 10px 16px; }
 .j-brand { padding: 6px 12px 6px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .j-brand img { width: auto; max-width: 150px; max-height: 64px; margin: 0; }
 .j-brand span { font-size: 16px; margin: 0; }
