@@ -210,6 +210,10 @@ export default function Greeter() {
   // instead of popping the scanner open on its own
   const [sent, setSent] = useState(null);
   const [loyalQR, setLoyalQR] = useState(null);
+  // Next car: scan or type first (each greeter picks; remembered on this iPad)
+  const [nextWay, setNextWay] = useState('scan');
+  useEffect(() => { try { setNextWay(localStorage.getItem('wp-next') || 'scan'); } catch {} }, []);
+  const setNextWayStore = (w) => { setNextWay(w); try { localStorage.setItem('wp-next', w); } catch {} };
   const [biz, setBiz] = useState('Car Wash');
   useEffect(() => { fetch('/api/join').then((r) => r.json()).then((d) => d.business && setBiz(d.business)).catch(() => {}); }, []);
   const inputRef = useRef(null);
@@ -895,8 +899,21 @@ export default function Greeter() {
               {sent.state === 'printing' && 'Prefer paper? The slip is printing at the station (about 10 seconds).'}
               {sent.state === 'noprint' && `Ticket is open in Clover, but the slip didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip if they want paper.`}
             </p>
-            <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setSent(null); setKpOpen(false); setScanning(true); }}>📷 Scan next plate</button>
-            <button className="linkbtn" type="button" style={{ marginTop: 8 }} onClick={() => { setSent(null); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}>Type a plate instead</button>
+            {(() => {
+              const doScan = () => { setSent(null); setKpOpen(false); setScanning(true); };
+              const doType = () => { setSent(null); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); };
+              const first = nextWay === 'scan' ? ['📷 Scan next plate', doScan] : ['⌨️ Type next plate', doType];
+              const other = nextWay === 'scan' ? ['Type it instead', doType] : ['Scan it instead', doScan];
+              return (
+                <>
+                  <button className="go" type="button" style={{ width: '100%' }} onClick={first[1]}>{first[0]}</button>
+                  <div className="next-row">
+                    <button className="linkbtn" type="button" onClick={other[1]}>{other[0]}</button>
+                    <button className="linkbtn next-def" type="button" onClick={() => setNextWayStore(nextWay === 'scan' ? 'type' : 'scan')}>Make {nextWay === 'scan' ? 'typing' : 'scanning'} my default</button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -1131,6 +1148,18 @@ export default function Greeter() {
                       <div className="kv"><span>Member washes today</span><b>{c.dailyLimit > 0 ? `${c.memberWashesToday} of ${c.dailyLimit}` : 'Unlimited'}</b></div>
                     </>) : (
                       <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of {c.loyaltyWashes || 10}{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
+                      <details className="ds-loyal" onToggle={async (e) => {
+                        if (!e.currentTarget.open || detail.loyalQR) return;
+                        try {
+                          const r = await api('/api/loyalty', { method: 'POST', body: JSON.stringify({ plate: detail.plate }) });
+                          const qr = await QRCode.toDataURL(r.url, { margin: 1, width: 300 });
+                          setDetail((x) => (x ? { ...x, loyalQR: qr } : x));
+                        } catch {}
+                      }}>
+                        <summary>Show their loyalty card code</summary>
+                        {detail.loyalQR ? <img className="qr" src={detail.loyalQR} alt="Loyalty card QR code" /> : <p className="lbl">Making the code…</p>}
+                        <p className="lbl">They scan it with the phone camera and can add it to Apple Wallet.</p>
+                      </details>
                     )}
                     <div className="kv"><span>Visits today</span><b>{c.visitsToday ?? 0}</b></div>
                     {c.careNote && <div className="kv"><span>Car care</span><b>{c.careNote}</b></div>}

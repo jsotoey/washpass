@@ -383,3 +383,8 @@ button.danger { width: 100%; padding: 14px; border-radius: 14px; border: 0; back
 .sent-qr-wait { background: repeating-linear-gradient(45deg, #f1f5f9 0 8px, #fff 8px 16px); }
 .sent-msg { font-size: 14px !important; color: #64748b; font-weight: 500 !important; }
 @media (max-width: 480px) { .sent-loyal { grid-template-columns: 1fr; justify-items: center; } }
+.next-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+.next-def { color: #64748b !important; font-size: 13px; }
+.ds-loyal { margin-top: 6px; }
+.ds-loyal summary { cursor: pointer; font-weight: 600; color: #1d4ed8; padding: 6px 0; }
+.ds-loyal .qr { display: block; width: 200px; height: 200px; margin: 6px auto; }
