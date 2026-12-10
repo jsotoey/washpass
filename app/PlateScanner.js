@@ -103,6 +103,23 @@ function frameJpeg(video) {
   return c.toDataURL('image/jpeg', 0.88);
 }
 
+// One camera stream for the whole visit: reopening the scanner reuses it, so
+// Safari doesn't ask for the camera again after every car. It's released when
+// WashPass goes to the background.
+let shared = null;
+async function getStream() {
+  if (shared && shared.getVideoTracks().some((t) => t.readyState === 'live')) return shared;
+  shared = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+  });
+  return shared;
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && shared) { shared.getTracks().forEach((t) => t.stop()); shared = null; }
+  });
+}
+
 const AUTO_KEY = 'wp-autoscan';
 export function autoScanOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } }
 
@@ -115,24 +132,22 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
   const [miss, setMiss] = useState(false);
 
   useEffect(() => {
-    let stream;
     let stop = false;
     getWorker().catch(() => {}); // start loading the reader while the camera opens
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
-        });
-        if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
+        const stream = await getStream();
+        if (stop) return;
         const v = videoRef.current;
         v.srcObject = stream;
         await v.play();
         setReady(true);
       } catch (e) {
-        setErr(/denied|NotAllowed/i.test(String(e?.name || e)) ? 'Camera access is off. Allow the camera for this site in Settings › Safari › Camera, then try again.' : 'Couldn\'t open the camera on this device.');
+        setErr(/denied|NotAllowed/i.test(String(e?.name || e)) ? 'Camera access is off. Allow the camera for this site in Safari (aA › Website Settings › Camera), then try again.' : 'Couldn\'t open the camera on this device.');
       }
     })();
-    return () => { stop = true; stream?.getTracks().forEach((t) => t.stop()); };
+    // The camera stays on between scans (no new permission prompt each car)
+    return () => { stop = true; };
   }, []);
 
   async function read() {
