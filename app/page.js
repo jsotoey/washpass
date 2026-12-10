@@ -301,12 +301,12 @@ export default function Greeter() {
     setTimeout(() => lookup(key), 30);
   }
 
-  async function moveFound(from) {
-    const to = plateKey(find.to, state);
+  async function moveFound(from, to) {
     setFind((f) => ({ ...f, busy: true, err: '' }));
     try {
       const d = await api('/api/plate', { method: 'POST', body: JSON.stringify({ from, to }) });
-      setInfo(d); setPlate(cleanPlate(find.to, state)); setFind(null);
+      const k = splitKey(to);
+      setInfo(d); setState(k.state); setPlate(k.plate); setFind(null);
       setBlocked(Boolean(d.memberWashUsed)); setPayFull(false);
       setPkg((d.status === 'member' ? d.membership?.covers : null) || d.packages[0]?.name || '');
       setSize(d.sizes?.[0]?.id || null);
@@ -583,7 +583,7 @@ export default function Greeter() {
               ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>Use iPad keyboard</button></>
               : <button type="button" className="linkbtn" onClick={() => setKb(false)}>Use plate keypad</button>)}
             <button type="button" className="linkbtn"
-              onClick={() => setFind({ q: '', to: cleanPlate(plate, state), results: null, busy: false, err: '' })}>
+              onClick={() => setFind({ q: '', from: info && info.status === 'new' ? info.plate : null, results: null, busy: false, err: '' })}>
               Find by email, phone or name
             </button>
           </div>
@@ -911,29 +911,75 @@ export default function Greeter() {
             </form>
             {find.err && <p className="err">{find.err}</p>}
             {find.results && find.results.length === 0 && <p className="lbl" style={{ marginTop: 12 }}>No one found. Try their email, or the last 4 digits of their phone.</p>}
-            {find.results && find.results.length > 0 && (
-              <>
-                <label className="lbl" htmlFor="newplate" style={{ display: 'block', marginTop: 12 }}>Their new plate ({state}), to move them over</label>
-                <input id="newplate" className="field cond" style={{ fontSize: 26, textAlign: 'center' }} value={find.to} maxLength={maxLen(state)}
-                  autoCapitalize="characters" autoCorrect="off" spellCheck="false" placeholder="NEW PLATE"
-                  onChange={(e) => setFind({ ...find, to: cleanPlate(e.target.value, state) })} aria-label="New plate" />
+            {find.results && find.results.length > 0 && (() => {
+              // One person, many cars: group by phone, then email, then name
+              const key = (r) => (String(r.phone || '').replace(/\D/g, '').slice(-10)) || (r.email || '').toLowerCase() || (r.name || '').toLowerCase() || r.plate;
+              const groups = [];
+              for (const r of find.results) {
+                const k = key(r);
+                const g = groups.find((x) => x.k === k);
+                if (g) g.cars.push(r); else groups.push({ k, cars: [r] });
+              }
+              // The car on screen, if it's a new plate not in the results:
+              // offer "move here" (the customer came in with a different car)
+              const here = find.from && !find.results.some((r) => r.plate === find.from) ? find.from : null;
+              return (
                 <div className="list" style={{ marginTop: 10 }}>
-                  {find.results.map((r) => (
-                    <section className="ds-card" key={r.plate}>
-                      <div className="kv"><span className="cond" style={{ fontSize: 24, fontWeight: 700, color: 'var(--ink)' }}>{fmt(r.plate)}</span>
-                        <b className={r.membership?.active ? 'st-member' : ''}>{r.membership ? (r.membership.active ? r.membership.planName : `${r.membership.planName} (not active)`) : 'Not a member'}</b></div>
-                      <div className="kv"><span>{r.name || 'No name'}</span><b style={{ fontWeight: 400 }}>{[r.email, r.phone].filter(Boolean).join(' · ') || '—'}</b></div>
-                      <div className="row2" style={{ marginTop: 6 }}>
-                        <button className="ghost" type="button" onClick={() => openFound(r.plate)}>Open {fmt(r.plate)}</button>
-                        <button className="go" type="button" disabled={find.busy || find.to.length < 2 || plateKey(find.to, state) === r.plate} onClick={() => moveFound(r.plate)}>
-                          Move to {find.to || 'new plate'}
-                        </button>
-                      </div>
-                    </section>
-                  ))}
+                  {groups.map((g) => {
+                    const p = g.cars[0];
+                    return (
+                      <section className="ds-card fc-person" key={g.k}>
+                        <div className="fc-head">
+                          <b>{p.name || 'No name'}</b>
+                          <span>{[p.phone, g.cars.length > 1 ? `${g.cars.length} cars` : null].filter(Boolean).join(' · ')}</span>
+                        </div>
+                        {g.cars.map((r) => {
+                          const ed = find.edit?.from === r.plate ? find.edit : null;
+                          return (
+                            <div className="fc-car" key={r.plate}>
+                              <div className="kv">
+                                <span className="cond fc-plate">{fmt(r.plate)}</span>
+                                <b className={r.membership?.active ? 'st-member' : ''}>{r.membership ? (r.membership.active ? r.membership.planName : `${r.membership.planName} (not active)`) : 'Not a member'}</b>
+                              </div>
+                              {r.email && <div className="fc-email">{r.email}</div>}
+                              {!ed && (
+                                <div className="row2" style={{ marginTop: 6 }}>
+                                  <button className="ghost" type="button" onClick={() => openFound(r.plate)}>Open</button>
+                                  {here ? (
+                                    <button className="go" type="button" disabled={find.busy} onClick={() => moveFound(r.plate, here)}>Move to {fmt(here)}</button>
+                                  ) : (
+                                    <button className="ghost" type="button" disabled={find.busy} onClick={() => setFind((f) => ({ ...f, edit: { from: r.plate, to: '', st: splitKey(r.plate).state } }))}>Change plate</button>
+                                  )}
+                                </div>
+                              )}
+                              {ed && (
+                                <div className="fc-edit">
+                                  <p className="lbl">New plate for this car only (was {fmt(r.plate)})</p>
+                                  <div className="row2">
+                                    <select className="field" style={{ flex: '0 0 84px' }} value={ed.st} onChange={(e) => setFind((f) => ({ ...f, edit: { ...f.edit, st: e.target.value, to: cleanPlate(f.edit.to, e.target.value) } }))} aria-label="State">
+                                      {STATES.map((x) => <option key={x} value={x}>{x}</option>)}
+                                    </select>
+                                    <input className="field cond" style={{ fontSize: 24, textAlign: 'center' }} value={ed.to} autoFocus maxLength={maxLen(ed.st)}
+                                      autoCapitalize="characters" autoCorrect="off" spellCheck="false" placeholder="NEW PLATE"
+                                      onChange={(e) => setFind((f) => ({ ...f, edit: { ...f.edit, to: cleanPlate(e.target.value, f.edit.st) } }))} aria-label="New plate" />
+                                  </div>
+                                  <div className="row2" style={{ marginTop: 6 }}>
+                                    <button className="ghost" type="button" onClick={() => setFind((f) => ({ ...f, edit: null }))}>Back</button>
+                                    <button className="go" type="button" disabled={find.busy || ed.to.length < 2 || plateKey(ed.to, ed.st) === r.plate}
+                                      onClick={() => moveFound(r.plate, plateKey(ed.to, ed.st))}>{find.busy ? 'Moving…' : `Move to ${ed.to ? fmt(plateKey(ed.to, ed.st)) : '…'}`}</button>
+                                  </div>
+                                  <p className="lbl" style={{ marginTop: 4 }}>Membership, loyalty and history move with it. Their other cars stay as they are.</p>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </section>
+                    );
+                  })}
                 </div>
-              </>
-            )}
+              );
+            })()}
             <button className="ghost" type="button" style={{ width: '100%', marginTop: 8 }} onClick={() => setFind(null)}>Close</button>
           </div>
         </div>
