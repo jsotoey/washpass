@@ -59,6 +59,61 @@ function price(info, pkgName) {
   return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : `Punch ${Math.min(L, info.punches + (info.pendingPunches || 0) + 1)} of ${L}` };
 }
 
+// Light lines for the empty screen; one per 10 minutes
+const LINES = [
+  'Rain tomorrow? Pitch unlimited today. They\'ll be back Saturday.',
+  'Pollen season: the best ad campaign ever, run entirely by trees.',
+  'A clean car doesn\'t drive faster. It just feels like it does.',
+  'A bird just landed on Washington St. Business is about to pick up.',
+  'Every member who comes back is a member who stays.',
+  'Salt on the roads means salt on the cars. Undercarriage, anyone?',
+  'Sunny and quiet? Perfect time to text the members.',
+  'The 11th wash is free. The smile on the 11th wash is also free.',
+];
+
+function Glance({ stats }) {
+  const line = LINES[Math.floor(Date.now() / 600000) % LINES.length];
+  if (!stats) return <section className="card glance"><p className="glance-line">{line}</p></section>;
+  const t = stats.today;
+  const ahead = stats.weeks > 0 ? Math.round(t.cars - stats.usualByNow.cars) : null;
+  // Hours to chart: 6 AM to 9 PM local
+  const first = (6 - stats.dayStartHour + 24) % 24;
+  const idx = Array.from({ length: 16 }, (_, i) => first + i);
+  const top = Math.max(1, ...idx.map((i) => Math.max(stats.todayHours[i], stats.usualHours[i])));
+  const lab = (i) => { const h = (stats.dayStartHour + i) % 24; return h === 0 ? '12a' : h < 12 ? `${h}a` : h === 12 ? '12p' : `${h - 12}p`; };
+  return (
+    <section className="card glance">
+      <div className="glance-head">
+        <h2 className="cond">{stats.weekday} so far</h2>
+        {ahead !== null && (
+          <span className={`glance-vs ${ahead >= 0 ? 'up' : 'down'}`}>
+            {ahead === 0 ? 'Right on a usual ' + stats.weekday : `${Math.abs(ahead)} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${stats.weekday}`}
+          </span>
+        )}
+      </div>
+      <div className="glance-nums">
+        <div><b>{t.cars}</b><small>cars</small></div>
+        <div><b>{t.members}</b><small>members</small></div>
+        <div><b>{money(t.paid)}</b><small>paid</small></div>
+        <div><b>{t.open}</b><small>open</small></div>
+      </div>
+      <div className="glance-chart" aria-label={`Cars per hour today vs a usual ${stats.weekday}`}>
+        {idx.map((i) => (
+          <div key={i} className={`gc-col ${i === stats.nowHour ? 'now' : ''}`}>
+            <div className="gc-bars">
+              <span className="gc-usual" style={{ height: `${(stats.usualHours[i] / top) * 100}%` }} />
+              <span className="gc-today" style={{ height: `${(stats.todayHours[i] / top) * 100}%` }} />
+            </div>
+            <small>{i % 3 === first % 3 ? lab(i) : ''}</small>
+          </div>
+        ))}
+      </div>
+      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {stats.weekday}{stats.weeks ? ` (last ${stats.weeks})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars, ${money(stats.usualDay.paid)}` : ''}</p>
+      <p className="glance-line">{line}</p>
+    </section>
+  );
+}
+
 export default function Greeter() {
   const [plate, setPlate] = useState('');
   const [state, setState] = useState(HOME_STATE);
@@ -70,6 +125,7 @@ export default function Greeter() {
   const [scanning, setScanning] = useState(false);
   const [mode, setMode] = useState('once');
   const [wxOpen, setWxOpen] = useState(false);
+  const [stats, setStats] = useState(null);
   const [joinPlan, setJoinPlan] = useState(null);
   const [showTest, setShowTest] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -272,6 +328,15 @@ export default function Greeter() {
     try { setDetail(await api(`/api/tickets/${id}`)); } catch (e) { setDetail({ error: e.message }); }
   }
 
+  // Today vs a usual same weekday, for the empty screen; refreshes every 5 min
+  useEffect(() => {
+    if (needPin) return;
+    const load = () => api('/api/stats').then((d) => setStats(d.stats)).catch(() => {});
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [api, needPin]);
+
   useEffect(() => {
     loadTickets();
     const t = setInterval(loadTickets, 30000);
@@ -394,7 +459,7 @@ export default function Greeter() {
           </div>
         </div>
       )}
-      <div className="g-main">
+      <div className={`g-main ${info ? '' : 'idle'}`}>
         <section className="card">
           <form onSubmit={(e) => { e.preventDefault(); lookup(); }}>
             <div className="plate-row">
@@ -621,6 +686,7 @@ export default function Greeter() {
         </section>
         )}
 
+        {!info && <Glance stats={stats} />}
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today in Clover</h2>
           {(() => {

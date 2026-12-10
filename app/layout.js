@@ -9,7 +9,7 @@ export const metadata = {
   icons: { apple: '/apple-touch-icon.png', icon: '/icon-192.png' },
 };
 
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#0c2236' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#0c2236', viewportFit: 'cover' };
 
 export default function RootLayout({ children }) {
   return (
