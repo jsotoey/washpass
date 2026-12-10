@@ -1001,7 +1001,7 @@ export default function Greeter() {
                 <p>{fmt(info.plate)} is now on {join.planName}. Today&apos;s wash is covered.</p>
                 {join.ticket === 'working' && <p className="lbl">Starting today&apos;s member ticket…</p>}
                 {(join.ticket === 'printed' || join.ticket === 'made') && (
-                  <p className="joined-ticket">✓ Member ticket {join.ticket === 'printed' ? 'printed' : 'started'}{join.due === 0 ? (join.paid ? ' · paid by membership, no stop at the counter' : ' · $0.00, close it as WashPass at the counter') : ` · ${money(join.due)} due at the counter`}</p>
+                  <p className="joined-ticket">✓ Member ticket {join.ticket === 'printed' ? 'printed' : 'started'}{join.due === 0 ? ' · $0.00, they check out at the counter (close as WashPass)' : ` · ${money(join.due)} due at the counter`}</p>
                 )}
                 {join.ticket === 'failed' && <p className="err">Couldn&apos;t start the ticket: {join.ticketErr}. Tap Next car, look up the plate and start it.</p>}
                 <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setJoin(null); if (join.ticket === 'printed' || join.ticket === 'made') clear(); }}>{join.ticket === 'printed' || join.ticket === 'made' ? 'Next car' : 'Back to ticket'}</button>
