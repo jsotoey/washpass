@@ -18,3 +18,10 @@ export async function DELETE(req, { params }) {
   if (!clover.isLive()) return ok({ error: 'Needs live Clover' });
   try { return ok(await clover.deleteTicket(params.id)); } catch (e) { return fail(e); }
 }
+
+// Clear Clover's "fired" flag so the ticket can be deleted on the device
+export async function PATCH(req, { params }) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  try { return ok(await clover.unfire(params.id)); } catch (e) { return fail(e); }
+}
