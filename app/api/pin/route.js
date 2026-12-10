@@ -17,13 +17,13 @@ export async function POST(req) {
     return NextResponse.json({ ok: false, error: 'Too many wrong PINs. Wait 15 minutes, or ask the owner.' }, { status: 429 });
   }
   const { pin } = await req.json().catch(() => ({}));
-  const want = process.env.STAFF_PIN;
-  const owner = process.env.OWNER_PIN;
-  if (owner && String(pin || '') === owner) {
+  const want = (process.env.STAFF_PIN || '').trim();
+  const owner = (process.env.OWNER_PIN || '').trim();
+  if (owner && String(pin || '').trim() === owner) {
     tries.delete(ip);
     return NextResponse.json({ ok: true, role: 'owner' });
   }
-  if (!want || String(pin || '') === want) {
+  if (!want || String(pin || '').trim() === want) {
     tries.delete(ip);
     return NextResponse.json({ ok: true, role: owner ? 'staff' : 'owner' });
   }
