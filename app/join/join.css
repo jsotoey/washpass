@@ -105,3 +105,10 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .rc-fine { font-size: 12px; color: #64748b; margin: 12px 0 0; line-height: 1.5; }
 .j-gpay-demo { margin-top: 0; }
 .g-g { font-family: Arial, sans-serif; font-weight: 700; background: linear-gradient(90deg,#4285f4,#ea4335,#fbbc05,#34a853); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 21px; }
+.rc-tip { background: #eef6ff; border: 1px solid #cfe3ff; border-radius: 12px; padding: 12px; margin: 0; }
+.rc-added { background: #f1fbe3; border: 1px solid #c6ef6a; border-radius: 14px; padding: 14px; display: grid; gap: 4px; }
+.rc-added b { font-size: 17px; color: #166534; }
+.rc-added span { font-size: 14px; color: #475569; }
+.rc-added-row { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 8px; }
+.rc-open { height: 46px; font-size: 16px; }
+.rc-again { display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 12px; font-size: 14px; }

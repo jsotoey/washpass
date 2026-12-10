@@ -12,6 +12,16 @@ const ordinal = (n) => { if (!n) return ''; const s = ['th', 'st', 'nd', 'rd'], 
 export default function Receipt({ r, url, passUrl, footer }) {
   const [copied, setCopied] = useState(false);
   const [apple, setApple] = useState(true);
+  // Safari adds the pass quietly and returns here, so say what happened and
+  // offer a way into the Wallet app
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const back = () => { if (document.visibilityState === 'visible') setAdded('back'); };
+    const t = setTimeout(() => setAdded((a) => (a === true ? 'back' : a)), 2500);
+    document.addEventListener('visibilitychange', back);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', back); };
+  }, [added]);
   useEffect(() => { setApple(/iPhone|iPad|Macintosh/.test(navigator.userAgent)); }, []);
   async function share() {
     if (!url) return;
@@ -30,11 +40,24 @@ export default function Receipt({ r, url, passUrl, footer }) {
         <p className="rc-plate cond">{showPlate(r.plate)}</p>
         <p className="rc-sub">{r.plan}{r.covers ? ` · today's ${r.covers} is covered` : ''}</p>
 
-        {passUrl && apple && (
-          <a className="rc-wallet" href={passUrl}>
+        {passUrl && apple && !added && (
+          <a className="rc-wallet" href={passUrl} onClick={() => setAdded(true)}>
             <span className="rc-wallet-ico" aria-hidden="true" />
             Add to Apple Wallet
           </a>
+        )}
+        {passUrl && apple && added === true && (
+          <p className="rc-tip">Tap <b>Add</b> on the next screen. Your pass saves to the Wallet app.</p>
+        )}
+        {passUrl && apple && added === 'back' && (
+          <div className="rc-added">
+            <b>✓ Your pass is in Apple Wallet</b>
+            <span>Double-click the side button to pull it up at the counter.</span>
+            <div className="rc-added-row">
+              <a className="rc-wallet rc-open" href="shoebox://">Open Wallet</a>
+              <a className="ghost rc-again" href={passUrl}>Add again</a>
+            </div>
+          </div>
         )}
         <p className="rc-show">Show your phone at the counter. No paper needed.</p>
         {url && <button className="ghost rc-share" type="button" onClick={share}>{copied ? 'Link copied' : 'Share or save receipt'}</button>}
