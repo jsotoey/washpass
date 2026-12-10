@@ -94,7 +94,11 @@ function frameJpeg(video) {
   return c.toDataURL('image/jpeg', 0.85);
 }
 
+const AUTO_KEY = 'wp-autoscan';
+export function autoScanOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } }
+
 export default function PlateScanner({ onRead, onClose, state, pin }) {
+  const [auto, setAuto] = useState(autoScanOn);
   const videoRef = useRef(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -172,6 +176,10 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
           </button>
           <button type="button" className="ghost" onClick={onClose}>Type it instead</button>
         </div>
+        <label className="scan-auto">
+          <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch {} }} />
+          Open the camera automatically on this device
+        </label>
       </div>
     </div>
   );

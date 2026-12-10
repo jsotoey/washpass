@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
-import PlateScanner from './PlateScanner';
+import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate } from '../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -127,6 +127,7 @@ export default function Greeter() {
   const [mode, setMode] = useState('once');
   const [wxOpen, setWxOpen] = useState(false);
   const [stats, setStats] = useState(null);
+  const infoRef = useRef(null);
   const [mats, setMats] = useState(0);
   const [joinPlan, setJoinPlan] = useState(null);
   const [showTest, setShowTest] = useState(false);
@@ -330,6 +331,16 @@ export default function Greeter() {
     try { setDetail(await api(`/api/tickets/${id}`)); } catch (e) { setDetail({ error: e.message }); }
   }
 
+  // Greeter devices set to auto-scan: open the camera when the app opens or
+  // comes back to the front, if no car is on screen
+  useEffect(() => {
+    if (needPin) return;
+    const open = () => { if (document.visibilityState === 'visible' && autoScanOn() && !infoRef.current) { setKpOpen(false); setScanning(true); } };
+    open();
+    document.addEventListener('visibilitychange', open);
+    return () => document.removeEventListener('visibilitychange', open);
+  }, [needPin]);
+
   // Today vs a usual same weekday, for the empty screen; refreshes every 5 min
   useEffect(() => {
     if (needPin) return;
@@ -381,6 +392,7 @@ export default function Greeter() {
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
+      setScanning(false);
       setInfo(saved.info); setPlate(saved.plate); setPkg(saved.pkg); setSize(saved.size); setPayFull(saved.payFull); setKpOpen(false);
       if (/Daily limit/.test(e.message)) { setInfo((i) => ({ ...i, memberWashUsed: true })); setBlocked(true); }
       const msg = e.message.replace(/^[^:]+ failed \(\d+\): /, '');
@@ -391,6 +403,7 @@ export default function Greeter() {
 
   function clear() {
     setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false);
+    if (autoScanOn()) { setKpOpen(false); setScanning(true); return; }
     if (touch) setKpOpen(true);
     setTimeout(() => inputRef.current?.focus(), 50);
   }
@@ -422,6 +435,7 @@ export default function Greeter() {
 
   const pr0 = info ? price(info, pkg) : null;
   const sz = info?.sizes?.find((z) => z.id === size) || null;
+  infoRef.current = info;
   const canJoin = info && !['member', 'unknown', 'payfail'].includes(info.status);
   const joinPlans = (info?.plans || []).filter((pl) => !/test/i.test(pl.name)).sort((a, b) => a.amount - b.amount);
   const pr1 = pr0 && sz?.price ? { due: pr0.due + sz.price, note: `${pr0.note} · ${sz.name.replace(/\s*\(.*\)\s*/, '')} +${money(sz.price)}` } : pr0;

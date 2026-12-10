@@ -291,3 +291,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 /* iPhone: give the top bar real room below the status bar's blur */
 @media (max-width: 600px) { .bar { padding-top: calc(env(safe-area-inset-top) + 18px) !important; padding-bottom: 10px !important; } }
 @supports not (padding-top: env(safe-area-inset-top)) { .bar { padding-top: 18px; } }
+
+.scan-auto { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--mute); }
+.scan-auto input { width: 20px; height: 20px; }
