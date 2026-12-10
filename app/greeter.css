@@ -356,3 +356,4 @@ button.danger { width: 100%; padding: 14px; border-radius: 14px; border: 0; back
 .gear-role { display: block; padding: 8px 14px 4px; font-size: 12px; color: #64748b; }
 .glance-peak { margin: 6px 0 0; font-weight: 700; color: #0f172a; }
 .glance-break { font-weight: 600; color: #475569; }
+.glance-nums { grid-template-columns: repeat(3, 1fr) !important; }
