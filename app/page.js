@@ -783,11 +783,7 @@ export default function Greeter() {
                   onChange={(e) => setTool({ ...tool, note: e.target.value })}
                   placeholder="Extra attention on the center console. Don't open the trunk, it's full." aria-label="Car care note" />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-                  {canTalk ? (
-                    <button type="button" className={listening ? 'warnbtn' : 'ghost'} onClick={talk} style={{ padding: '8px 14px' }}>
-                      {listening ? '■ Stop' : '🎤 Talk'}
-                    </button>
-                  ) : <span className="lbl">Tip: use the mic on the iPad keyboard to talk.</span>}
+                  <span className="lbl">Tip: tap the mic on the keyboard to talk.</span>
                   <span className="lbl">{tool.note.length}/140</span>
                 </div>
                 {err && <p className="err">{err}</p>}
