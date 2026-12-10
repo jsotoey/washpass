@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import './join.css';
+import Receipt from './Receipt';
 import { plateKey, showPlate } from '../../lib/plates';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -66,7 +67,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   const cloverRef = useRef(null);
   const mounted = useRef(false);
   const [wallets, setWallets] = useState({ apple: false, google: false });
-  const [apNote, setApNote] = useState(false);
+  const [apNote, setApNote] = useState('');
   const [isApple, setIsApple] = useState(false);
   useEffect(() => { setIsApple(/iPhone|iPad|Macintosh/.test(navigator.userAgent)); }, []);
   // Latest form values for the wallet callbacks (they fire outside React)
@@ -114,7 +115,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
     if (!walletsReady || !clover || !elements || !p) return;
     const got = { apple: false, google: false };
     const gp = document.getElementById('gpay-btn');
-    if (gp) {
+    if (gp && cfg.wallets?.google) {
       gp.innerHTML = '';
       try {
         const btn = elements.create('PAYMENT_REQUEST_BUTTON', {
@@ -129,7 +130,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
       } catch (e) { console.warn('Google Pay unavailable', e); }
     }
     const ap = document.getElementById('apay-btn');
-    if (ap && window.ApplePaySession && window.ApplePaySession.canMakePayments?.()) {
+    if (ap && cfg.wallets?.apple && window.ApplePaySession && window.ApplePaySession.canMakePayments?.()) {
       ap.innerHTML = '';
       try {
         const req = clover.createApplePaymentRequest({ amount: p.amount, countryCode: 'US', currencyCode: 'USD' });
@@ -210,25 +211,16 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   if (!plate) return <main className="j-wrap"><div className="card"><h1 className="cond">Missing plate</h1><p>Ask the greeter to show the QR code again.</p></div></main>;
 
   if (done) {
+    const r = done.receipt ? { ...done.receipt } : { business: cfg?.business || 'Hoboken Car Wash', plate, plan: done.plan, amount: done.amount, time: Date.now(), nextCharge: done.nextCharge, billingDay: done.billingDay };
     return (
       <main className="j-wrap">
-        <div className="card j-done">
-          <div className="check" aria-hidden="true">✓</div>
-          <h1 className="cond">You&apos;re in</h1>
-          <p className="j-plate cond">{fmt(plate)}</p>
-          <p>{done.plan} · {money(done.amount)} charged today. Today&apos;s wash is covered.</p>
-          {!done.subscriptionError && done.nextCharge && (
-            <div className="j-renew">
-              <b>Next charge: {money(done.amount)} on {longDate(done.nextCharge)}</b>
-              <span>Then on the {ordinal(done.billingDay)} of every month, to the card you just used. To cancel, tell the wash at least 7 days before your next charge.</span>
-            </div>
-          )}
-          {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
-          {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
-          {kiosk
-            ? <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 12, textDecoration: 'none' }}>Back to greeter</a>
-            : <p className="lbl">Show this screen to the greeter if asked.</p>}
-        </div>
+        <Receipt r={r} url={done.receiptUrl || null} footer={(
+          <>
+            {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
+            {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
+            {kiosk && <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 10, textDecoration: 'none' }}>Back to greeter</a>}
+          </>
+        )} />
       </main>
     );
   }
@@ -270,18 +262,23 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
           <div className="j-wallets">
             <div className="j-wallet-row">
               {!wallets.apple && (
-                <button type="button" className="j-apay-demo" onClick={() => setApNote((v) => !v)} aria-label="Apple Pay">
+                <button type="button" className="j-apay-demo" onClick={() => setApNote('Apple Pay')} aria-label="Apple Pay">
                   {isApple ? <><span aria-hidden="true">{'\uF8FF'}</span> Pay</> : 'Apple Pay'}
                 </button>
               )}
               <div id="apay-btn" className="j-wallet" style={{ display: wallets.apple ? 'block' : 'none' }} />
               <div id="gpay-btn" className="j-wallet" style={{ display: wallets.google ? 'block' : 'none' }} />
+              {!wallets.google && (
+                <button type="button" className="j-apay-demo j-gpay-demo" onClick={() => setApNote('Google Pay')} aria-label="Google Pay">
+                  <b className="g-g">G</b> Pay
+                </button>
+              )}
               {!walletReady && (
                 <button type="button" className="j-wallet-cover" onClick={() => setErr('Fill in your name and email and check the box below first.')} aria-label="Fill in name, email and the agreement first" />
               )}
             </div>
-            {apNote && !wallets.apple && (
-              <p className="j-apay-note">Apple Pay is turned off on this demo account. On your own Clover account, customers can join with Apple Pay in one tap.</p>
+            {apNote && (
+              <p className="j-apay-note">{apNote} is turned off on this demo account. On your own Clover account, customers can join with {apNote} in one tap.</p>
             )}
             <p className="lbl j-or">or card</p>
           </div>

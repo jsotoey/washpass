@@ -2,7 +2,7 @@ import * as clover from '../../../lib/clover';
 import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
 import { ok, fail, staffOnly } from '../../../lib/api';
-import { signLink, checkLink } from '../../../lib/sign';
+import { signLink, checkLink, signData } from '../../../lib/sign';
 import { waitUntil } from '@vercel/functions';
 
 // Fraud guard. The sign-up page charges a card, which makes it a target for
@@ -36,6 +36,10 @@ export async function GET(req) {
       live: clover.isLive(),
       business: (process.env.BUSINESS_NAME || process.env.NEXT_PUBLIC_BUSINESS_NAME) || 'Hoboken Car Wash',
       // Public values only: the card iframe needs these in the browser
+      // Real wallet buttons only once Clover has them turned on for this
+      // merchant (Apple Pay also needs the domain verified); until then the
+      // page shows look-alike buttons that explain they're coming
+      wallets: { apple: process.env.APPLE_PAY_LIVE === '1', google: process.env.GOOGLE_PAY_LIVE === '1' },
       clover: { env: c.env, merchantId: c.mid, publicKey: (process.env.CLOVER_PUBLIC_KEY || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY) || '' },
     });
   } catch (e) {
@@ -58,6 +62,12 @@ export async function POST(req) {
     const res = await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email, phone: b.phone });
     // Print today's member slip now, after answering the phone
     if (res?.ok && !res.subscriptionError) waitUntil(clover.joinTicket(plate, res.plan));
+    if (res?.ok && res.receipt) {
+      const business = (process.env.BUSINESS_NAME || process.env.NEXT_PUBLIC_BUSINESS_NAME) || 'Hoboken Car Wash';
+      const origin = process.env.PUBLIC_BASE_URL || new URL(req.url).origin;
+      res.receipt = { ...res.receipt, business, nextCharge: res.nextCharge, billingDay: res.billingDay };
+      res.receiptUrl = `${origin}/r?d=${signData(res.receipt)}`;
+    }
     return ok(res);
   } catch (e) {
     return fail(e);

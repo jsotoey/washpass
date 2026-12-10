@@ -83,3 +83,21 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .j-apay-demo span { font-size: 21px; margin-top: -3px; }
 .j-apay-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: #eef6ff; border: 1px solid #cfe3ff; font-size: 13px; color: #334155; }
 .j-apay-demo { position: relative; z-index: 2; }
+
+/* Receipt (after sign-up, and at /r) */
+.rc { padding: 0; overflow: hidden; }
+.rc-top { background: #010e1e; padding: 8px; text-align: center; }
+.rc-top img { max-height: 84px; max-width: 70%; }
+.rc-body { padding: 14px 16px 16px; }
+.rc-paid { display: flex; align-items: center; gap: 12px; }
+.rc-paid .check { width: 44px; height: 44px; font-size: 24px; margin: 0; flex: none; }
+.rc-paid b { display: block; font-size: 28px; line-height: 1; }
+.rc-paid span { font-size: 13px; color: #64748b; }
+.rc-plate { font-size: 40px; font-weight: 700; letter-spacing: .05em; margin: 12px 0 6px; text-align: center; }
+.rc-rows > div { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px dashed #d5dde8; font-size: 15px; }
+.rc-rows span { color: #64748b; }
+.rc-rows b { text-align: right; }
+.rc-fine { font-size: 12px; color: #64748b; margin: 8px 0 0; }
+.rc-show { font-weight: 700; text-align: center; margin: 12px 0 10px; }
+.j-gpay-demo { margin-top: 0; }
+.g-g { font-family: Arial, sans-serif; font-weight: 700; background: linear-gradient(90deg,#4285f4,#ea4335,#fbbc05,#34a853); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 21px; }
