@@ -92,6 +92,16 @@ function Glance({ stats }) {
     const nextBusier = next < idx.length && stats.usualHours[next] > stats.usualHours[stats.nowHour] * 1.2 && stats.usualHours[next] >= 1;
     if (stats.usualHours[best] > 0) peak = `Usually busiest around ${lab(best)}${nextBusier ? ' · next hour usually picks up, get ready' : ''}`;
   }
+  // Break time: the quietest open hour still ahead today (hours a usual day
+  // has at least some cars, so it isn't after closing)
+  let brk = null;
+  if (stats.weeks) {
+    const open = idx.filter((i) => i > stats.nowHour && stats.usualHours[i] > 0);
+    if (open.length) {
+      const q = open.reduce((b, i) => (stats.usualHours[i] < stats.usualHours[b] ? i : b), open[0]);
+      brk = `Best time for a break: around ${lab(q)} (usually about ${Math.round(stats.usualHours[q])} car${Math.round(stats.usualHours[q]) === 1 ? '' : 's'})`;
+    }
+  }
   return (
     <section className="card glance">
       <div className="glance-head">
@@ -120,6 +130,7 @@ function Glance({ stats }) {
       </div>
       <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars` : ''}</p>
       {peak && <p className="glance-peak">{peak}</p>}
+      {brk && <p className="glance-peak glance-break">☕ {brk}</p>}
       <p className="glance-line">{line}</p>
     </section>
   );
