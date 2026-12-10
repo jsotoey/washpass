@@ -126,6 +126,7 @@ export default function Greeter() {
   const [mode, setMode] = useState('once');
   const [wxOpen, setWxOpen] = useState(false);
   const [stats, setStats] = useState(null);
+  const [mats, setMats] = useState(0);
   const [joinPlan, setJoinPlan] = useState(null);
   const [showTest, setShowTest] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -358,7 +359,7 @@ export default function Greeter() {
       const cov = d.status === 'member' ? d.membership?.covers : free;
       setPkg(cov || d.packages[0]?.name || '');
       setSize(d.sizes?.[0]?.id || null);
-      setMode('once'); setJoinPlan(null); setShowTest(false);
+      setMode('once'); setJoinPlan(null); setShowTest(false); setMats(0);
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   }
 
@@ -367,7 +368,7 @@ export default function Greeter() {
     // ticket finishes in the background (Clover re-checks every rule, ~5-8s).
     // If it fails, the car comes back on screen with the reason.
     const saved = { info, plate, pkg, size, payFull };
-    const body = JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size });
+    const body = JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size, mats });
     const care = info.careNote || null;
     const note = info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}`;
     setErr('');
@@ -375,8 +376,8 @@ export default function Greeter() {
     clear();
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
-      setSlip({ plate: d.plate, pkg: d.size && d.size !== 'Car' ? `${d.package} · ${d.size}` : d.package, due: d.due, tag: d.tag, time: Date.now(), care, note });
-      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
+      setSlip({ plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note });
+      say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
       setInfo(saved.info); setPlate(saved.plate); setPkg(saved.pkg); setSize(saved.size); setPayFull(saved.payFull); setKpOpen(false);
@@ -421,9 +422,10 @@ export default function Greeter() {
   const pr0 = info ? price(info, pkg) : null;
   const sz = info?.sizes?.find((z) => z.id === size) || null;
   const canJoin = info && !['member', 'unknown', 'payfail'].includes(info.status);
-  const testPlans = (info?.plans || []).filter((pl) => /test/i.test(pl.name));
-  const joinPlans = (info?.plans || []).filter((pl) => showTest || !/test/i.test(pl.name)).sort((a, b) => a.amount - b.amount);
-  const pr = pr0 && sz?.price ? { due: pr0.due + sz.price, note: `${pr0.note} · ${sz.name.replace(/\s*\(.*\)\s*/, '')} +${money(sz.price)}` } : pr0;
+  const joinPlans = (info?.plans || []).filter((pl) => !/test/i.test(pl.name)).sort((a, b) => a.amount - b.amount);
+  const pr1 = pr0 && sz?.price ? { due: pr0.due + sz.price, note: `${pr0.note} · ${sz.name.replace(/\s*\(.*\)\s*/, '')} +${money(sz.price)}` } : pr0;
+  const matCost = mats * (info?.matPrice || 100);
+  const pr = pr1 && mats > 0 ? { due: pr1.due + matCost, note: `${pr1.note} · ${mats} mat${mats > 1 ? 's' : ''} +${money(matCost)}` } : pr1;
 
   return (
     <>
@@ -573,9 +575,6 @@ export default function Greeter() {
                       </button>
                     ))}
                   </div>
-                  {testPlans.length > 0 && !showTest && (
-                    <button type="button" className="linkbtn" style={{ fontSize: 13, padding: 0 }} onClick={() => setShowTest(true)}>Show test plans</button>
-                  )}
                   {(() => {
                     const pl = (info.plans || []).find((x) => x.id === joinPlan);
                     const cov = pl ? coversFor(pl, info.packages) : null;
@@ -628,6 +627,14 @@ export default function Greeter() {
                   </div>
                 </>
               )}
+              <div className="mats">
+                <span><b>Floor mats</b><small>{money(info.matPrice || 100)} each</small></span>
+                <div className="step">
+                  <button type="button" aria-label="One less mat" disabled={mats <= 0} onClick={() => setMats((m) => Math.max(0, m - 1))}>−</button>
+                  <b aria-live="polite">{mats}</b>
+                  <button type="button" aria-label="One more mat" disabled={mats >= 8} onClick={() => setMats((m) => Math.min(8, m + 1))}>+</button>
+                </div>
+              </div>
               <div className="total"><span>{pr.note}</span><b className="cond">{money(pr.due)}</b></div>
               <div className="acts">
                 {(info.memberWashUsed || info.status === 'unknown') && !payFull ? (

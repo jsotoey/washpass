@@ -24,7 +24,7 @@ export async function POST(req) {
     const body = await req.json();
     const plate = plateKey(body.plate, body.state);
     if (splitKey(plate).plate.length < 2) return ok({ error: 'Enter a plate' });
-    const args = { plate, packageName: body.packageName, payFull: Boolean(body.payFull), sizeId: body.sizeId || null };
+    const args = { plate, packageName: body.packageName, payFull: Boolean(body.payFull), sizeId: body.sizeId || null, mats: Number(body.mats) || 0 };
     return ok(clover.isLive() ? await clover.createTicket(args) : demo.createTicket(args));
   } catch (e) {
     return fail(e);

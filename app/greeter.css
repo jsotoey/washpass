@@ -279,3 +279,12 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .glance-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
 .k-today { background: #b9e02a; } .k-usual { background: #dde4ed; margin-left: 6px; }
 .glance-line { margin: 10px 0 0; font-size: 14px; color: #475569; font-style: italic; }
+
+/* Floor mats stepper */
+.mats { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f3f6fa; border-radius: 12px; padding: 8px 10px 8px 14px; margin: 8px 0 10px; }
+.mats span b { display: block; font-size: 16px; }
+.mats span small { color: var(--mute); font-size: 12px; }
+.step { display: flex; align-items: center; gap: 10px; }
+.step button { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--line); background: #fff; font-size: 24px; font-weight: 700; color: var(--ink); line-height: 1; }
+.step button:disabled { opacity: .35; }
+.step b { min-width: 22px; text-align: center; font: 700 24px 'Barlow Condensed', sans-serif; }
