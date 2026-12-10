@@ -350,14 +350,6 @@ export default function Greeter() {
     if (fresh && !infoRef.current) { setKpOpen(false); setScanning(true); }
   }, [needPin]);
 
-  // Today vs a usual same weekday, for the empty screen; refreshes every 5 min
-  useEffect(() => {
-    if (needPin) return;
-    const load = () => api('/api/stats').then((d) => setStats(d.stats)).catch(() => {});
-    load();
-    const t = setInterval(load, 5 * 60 * 1000);
-    return () => clearInterval(t);
-  }, [api, needPin]);
 
   useEffect(() => {
     loadTickets();
@@ -822,7 +814,7 @@ export default function Greeter() {
             <button className="linkbtn" type="button" style={{ marginTop: 8 }} onClick={() => { setSent(null); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}>Type a plate instead</button>
           </div>
         )}
-        {!info && !sent && <Glance stats={stats} />}
+
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today in Clover</h2>
           {(() => {
