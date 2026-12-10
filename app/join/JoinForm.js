@@ -38,6 +38,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   const plate = rawPlate ? plateKey(rawPlate) : '';
   const [cfg, setCfg] = useState(null);
   const [planId, setPlanId] = useState(startPlan);
+  const [changing, setChanging] = useState(!startPlan);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -144,19 +145,24 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
 
         <div className="j-plans">
           {!cfg && !err && <p className="lbl">Loading plans…</p>}
-          {cfg?.plans.map((p) => (
-            <button key={p.id} type="button" aria-pressed={p.id === planId} onClick={() => setPlanId(p.id)}>
+          {/* The plan picked at the greeter comes in selected; the list only
+              opens if they ask to change it. Test plans stay hidden. */}
+          {cfg && (changing ? cfg.plans.filter((p) => !/test/i.test(p.name) || p.id === startPlan) : cfg.plans.filter((p) => p.id === planId)).map((p) => (
+            <button key={p.id} type="button" aria-pressed={p.id === planId} onClick={() => { setPlanId(p.id); setChanging(false); }}>
               <span>{p.name}</span><b>{money(p.amount)}/mo</b>
             </button>
           ))}
+          {cfg && !changing && (
+            <button type="button" className="linkbtn j-change" onClick={() => setChanging(true)}>Change plan</button>
+          )}
         </div>
 
         <label className="lbl" htmlFor="nm">Name</label>
-        <input id="nm" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+        <input id="nm" name="name" className="field" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
         <label className="lbl" htmlFor="em" style={{ marginTop: 10, display: 'block' }}>Email for receipts</label>
-        <input id="em" className="field" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input id="em" name="email" className="field" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <label className="lbl" htmlFor="ph" style={{ marginTop: 10, display: 'block' }}>Mobile (optional, helps us find you if you change cars)</label>
-        <input id="ph" className="field" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <input id="ph" name="tel" className="field" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
 
         <p className="lbl" style={{ marginTop: 14 }}>Card</p>
         {cfg?.live ? (

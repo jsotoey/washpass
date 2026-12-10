@@ -35,3 +35,6 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 /* Kiosk (iPad) sign-up and card pages: always a way out */
 .kiosk-x { position: fixed; top: 12px; right: 12px; z-index: 50; background: #fff; border: 1px solid #d5dde8; border-radius: 999px; padding: 10px 16px; font-weight: 700; color: #334155; text-decoration: none; box-shadow: 0 2px 8px rgba(15,23,42,.12); }
+
+.j-plans .j-change { justify-self: start; background: none; border: 0; padding: 4px 0; font-size: 14px; color: #2b6cb0; text-decoration: underline; }
+.j-plans .j-change[aria-pressed] { display: none; }
