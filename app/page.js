@@ -209,6 +209,7 @@ export default function Greeter() {
   // After a ticket: a 'grab the slip' card with a Scan next plate button,
   // instead of popping the scanner open on its own
   const [sent, setSent] = useState(null);
+  const [loyalQR, setLoyalQR] = useState(null);
   const [biz, setBiz] = useState('Car Wash');
   useEffect(() => { fetch('/api/join').then((r) => r.json()).then((d) => d.business && setBiz(d.business)).catch(() => {}); }, []);
   const inputRef = useRef(null);
@@ -472,6 +473,15 @@ export default function Greeter() {
     setTimeout(() => inputRef.current?.focus(), 50);
   }
 
+  // QR the customer scans to keep their punch card on their phone
+  async function showLoyalty() {
+    try {
+      const d = await api('/api/loyalty', { method: 'POST', body: JSON.stringify({ plate: info.plate }) });
+      const qr = await QRCode.toDataURL(d.url, { margin: 1, width: 360 });
+      setLoyalQR({ url: d.url, qr, plate: info.plate });
+    } catch (e) { setErr(e.message); }
+  }
+
   async function showQR(planId) {
     let url;
     try {
@@ -717,6 +727,7 @@ export default function Greeter() {
                       <span className="free" title="Free wash" />
                     </div>
                   </div>
+                  <button type="button" className="linkbtn loyal-qr" onClick={showLoyalty}>📱 Loyalty card on their phone</button>
                 </>
               )}
               {canJoin && (
@@ -966,6 +977,18 @@ export default function Greeter() {
                 </div>
               </>
             )}
+          </div>
+        </div>
+      )}
+
+      {loyalQR && (
+        <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && setLoyalQR(null)}>
+          <div className="sheet" style={{ textAlign: 'center' }}>
+            <button type="button" className="sheet-x" onClick={() => setLoyalQR(null)} aria-label="Close">✕</button>
+            <h3 className="cond" style={{ fontSize: 28, margin: 0 }}>Their loyalty card</h3>
+            <p className="lbl">{fmt(loyalQR.plate)} · scan with the phone camera. Adds to Apple Wallet.</p>
+            <img className="qr" src={loyalQR.qr} alt="Loyalty card QR code" />
+            <button className="go" type="button" style={{ width: '100%' }} onClick={() => setLoyalQR(null)}>Done</button>
           </div>
         </div>
       )}

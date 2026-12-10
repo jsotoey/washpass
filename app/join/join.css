@@ -112,3 +112,10 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .rc-added-row { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; margin-top: 8px; }
 .rc-open { height: 46px; font-size: 16px; }
 .rc-again { display: flex; align-items: center; justify-content: center; text-decoration: none; border-radius: 12px; font-size: 14px; }
+
+/* Loyalty card */
+.lc-punch { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 14px 0 6px; }
+.lc-punch span { width: 30px; height: 30px; border-radius: 50%; border: 2px solid #c6d3e1; background: #fff; }
+.lc-punch span.on { background: #c6ef6a; border-color: #8cc63f; box-shadow: inset 0 0 0 5px #fff; }
+.lc-punch .lc-free { width: auto; padding: 0 10px; border-radius: 15px; border: 2px dashed #8fd3ff; background: #eef8ff; font: 700 12px system-ui; color: #0369a1; display: grid; place-items: center; }
+.lc-count { font-size: 28px; margin: 4px 0 0; }
