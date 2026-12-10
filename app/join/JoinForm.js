@@ -66,6 +66,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   const cloverRef = useRef(null);
   const mounted = useRef(false);
   const [wallets, setWallets] = useState({ apple: false, google: false });
+  const [apNote, setApNote] = useState(false);
+  const [isApple, setIsApple] = useState(false);
+  useEffect(() => { setIsApple(/iPhone|iPad|Macintosh/.test(navigator.userAgent)); }, []);
   // Latest form values for the wallet callbacks (they fire outside React)
   const live = useRef({});
 
@@ -260,14 +263,22 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <input id="ph" name="tel" className="field j-in" placeholder="Mobile (optional)" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
 
         {cfg?.live && (
-          <div className="j-wallets" style={{ display: wallets.apple || wallets.google ? 'block' : 'none' }}>
+          <div className="j-wallets">
             <div className="j-wallet-row">
+              {!wallets.apple && (
+                <button type="button" className="j-apay-demo" onClick={() => setApNote((v) => !v)} aria-label="Apple Pay">
+                  {isApple ? <><span aria-hidden="true">{'\uF8FF'}</span> Pay</> : 'Apple Pay'}
+                </button>
+              )}
               <div id="apay-btn" className="j-wallet" style={{ display: wallets.apple ? 'block' : 'none' }} />
               <div id="gpay-btn" className="j-wallet" style={{ display: wallets.google ? 'block' : 'none' }} />
               {!walletReady && (
                 <button type="button" className="j-wallet-cover" onClick={() => setErr('Fill in your name and email and check the box below first.')} aria-label="Fill in name, email and the agreement first" />
               )}
             </div>
+            {apNote && !wallets.apple && (
+              <p className="j-apay-note">Apple Pay is turned off on this demo account. On your own Clover account, customers can join with Apple Pay in one tap.</p>
+            )}
             <p className="lbl j-or">or card</p>
           </div>
         )}

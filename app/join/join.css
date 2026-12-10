@@ -79,3 +79,7 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .j-change2 { font-size: 13px; margin-bottom: 10px; }
 .j-wallet { min-height: 0; }
 .j-wallet iframe { min-height: 0; }
+.j-apay-demo { width: 100%; height: 46px; border: 0; border-radius: 10px; background: #000; color: #fff; font: 600 19px -apple-system, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+.j-apay-demo span { font-size: 21px; margin-top: -3px; }
+.j-apay-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: #eef6ff; border: 1px solid #cfe3ff; font-size: 13px; color: #334155; }
+.j-apay-demo { position: relative; z-index: 2; }
