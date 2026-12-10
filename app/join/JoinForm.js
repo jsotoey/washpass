@@ -226,7 +226,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
           <>
             {done.subscriptionError && <p className="err">Payment went through, but the monthly plan didn&apos;t start. Staff will fix it: {done.subscriptionError}</p>}
             {done.demo && <p className="lbl">Demo mode: no card was charged.</p>}
-            {kiosk && <a className="go" href={`${greeterBase()}/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 10, textDecoration: 'none' }}>Back to greeter</a>}
+            {kiosk && <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} onClick={(e) => { const b = greeterBase(); if (b) { e.preventDefault(); location.href = `${b}/?plate=${encodeURIComponent(plate)}`; } }} style={{ display: 'block', textAlign: 'center', marginTop: 10, textDecoration: 'none' }}>Back to greeter</a>}
           </>
         )} />
       </main>
@@ -236,7 +236,7 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   return (
     <main className="j-wrap">
       {kiosk && (
-        <a className="kiosk-x" href={`${greeterBase()}/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
+        <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} onClick={(e) => { const b = greeterBase(); if (b) { e.preventDefault(); location.href = `${b}/?plate=${encodeURIComponent(plate)}`; } }} aria-label="Cancel, back to the greeter">✕ Cancel</a>
       )}
       <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Unlimited Club</span></div>
       {/* Contact fields belong to their own form so iPhone autofill offers

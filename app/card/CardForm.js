@@ -64,7 +64,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
     } catch (e2) { setErr(String(e2.message || e2).replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(false); }
   }
 
-  const back = kiosk && <a className="go" href={`${greeterBase()}/?plate=${encodeURIComponent(plate)}`} style={{ display: 'block', textAlign: 'center', marginTop: 12, textDecoration: 'none' }}>Back to greeter</a>;
+  const back = kiosk && <a className="go" href={`/?plate=${encodeURIComponent(plate)}`} onClick={(e) => { const b = greeterBase(); if (b) { e.preventDefault(); location.href = `${b}/?plate=${encodeURIComponent(plate)}`; } }} style={{ display: 'block', textAlign: 'center', marginTop: 12, textDecoration: 'none' }}>Back to greeter</a>;
 
   if (done) return (
     <main className="j-wrap"><div className="card j-done">
@@ -79,7 +79,7 @@ export default function CardForm({ plate, exp, sig, kiosk }) {
   return (
     <main className="j-wrap">
       {kiosk && (
-        <a className="kiosk-x" href={`${greeterBase()}/?plate=${encodeURIComponent(plate)}`} aria-label="Cancel, back to the greeter">✕ Cancel</a>
+        <a className="kiosk-x" href={`/?plate=${encodeURIComponent(plate)}`} onClick={(e) => { const b = greeterBase(); if (b) { e.preventDefault(); location.href = `${b}/?plate=${encodeURIComponent(plate)}`; } }} aria-label="Cancel, back to the greeter">✕ Cancel</a>
       )}
       <div className="j-top j-brand"><img src="/hoboken-logo-dark.jpg" alt={cfg?.business || 'Car Wash'} /><span className="cond">Update card</span></div>
       <form className="card" onSubmit={submit}>
