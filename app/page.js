@@ -532,7 +532,7 @@ export default function Greeter() {
                     return (
                       <>
                         <div className="total">
-                          <span>{pl ? `Includes ${cov?.name || 'their wash'} every day · billed monthly, cancel anytime` : 'Pick a plan'}</span>
+                          <span>{pl ? `Includes ${cov?.name || 'their wash'}, one a day · billed monthly` : 'Pick a plan'}</span>
                           <b className="cond">{pl ? `${money(pl.amount)}/mo` : ''}</b>
                         </div>
                         <div className="acts">
