@@ -25,6 +25,22 @@ const FIELDS = [
   ['CARD_POSTAL_CODE', 'card-zip', 'ZIP'],
 ];
 
+// Wallet events come back in a few shapes; find the Clover token (clv_...)
+function findToken(o, depth = 0) {
+  if (!o || depth > 5) return null;
+  if (typeof o === 'string') return /^clv_/.test(o) ? o : null;
+  if (typeof o !== 'object') return null;
+  for (const k of ['token', 'id', 'tokenRecieved', 'tokenReceived', 'tokenData', 'detail']) {
+    const t = findToken(o[k], depth + 1);
+    if (t) return t;
+  }
+  for (const k of Object.keys(o)) {
+    const t = findToken(o[k], depth + 1);
+    if (t) return t;
+  }
+  return null;
+}
+
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     if (document.querySelector(`script[src="${src}"]`)) return resolve();
@@ -49,6 +65,9 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
   const [done, setDone] = useState(null);
   const cloverRef = useRef(null);
   const mounted = useRef(false);
+  const [wallets, setWallets] = useState({ apple: false, google: false });
+  // Latest form values for the wallet callbacks (they fire outside React)
+  const live = useRef({});
 
   useEffect(() => {
     fetch('/api/join').then((r) => r.json()).then((d) => {
@@ -74,10 +93,87 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
       };
       for (const [type, id] of FIELDS) elements.create(type, style).mount(`#${id}`);
       cloverRef.current = clover;
+      cloverRef.elements = elements;
+      // Apple Pay sends its token to the window, once for the page
+      window.addEventListener('paymentMethod', (ev) => {
+        const t = findToken(ev?.detail) || findToken(ev);
+        if (t) walletPay(t, 'apple');
+      });
+      setWalletsReady((n) => n + 1);
     }).catch((e) => setErr(e.message));
   }, [cfg]);
 
+  const [walletsReady, setWalletsReady] = useState(0);
+  // Wallet buttons. Re-made when the plan (and so the amount) changes.
+  useEffect(() => {
+    const clover = cloverRef.current, elements = cloverRef.elements;
+    const p = cfg?.plans.find((x) => x.id === planId);
+    if (!walletsReady || !clover || !elements || !p) return;
+    const got = { apple: false, google: false };
+    const gp = document.getElementById('gpay-btn');
+    if (gp) {
+      gp.innerHTML = '';
+      try {
+        const btn = elements.create('PAYMENT_REQUEST_BUTTON', {
+          paymentReqData: { total: { label: `${p.name} (first month)`, amount: p.amount }, options: { button: { buttonType: 'short' } } },
+        });
+        btn.mount('#gpay-btn');
+        btn.addEventListener('paymentMethod', (ev) => {
+          const t = findToken(ev);
+          if (t) walletPay(t, 'google'); else setErr('Google Pay did not return a card. Use the card form below.');
+        });
+        got.google = true;
+      } catch (e) { console.warn('Google Pay unavailable', e); }
+    }
+    const ap = document.getElementById('apay-btn');
+    if (ap && window.ApplePaySession && window.ApplePaySession.canMakePayments?.()) {
+      ap.innerHTML = '';
+      try {
+        const req = clover.createApplePaymentRequest({ amount: p.amount, countryCode: 'US', currencyCode: 'USD' });
+        const btn = elements.create('PAYMENT_REQUEST_BUTTON_APPLE_PAY', {
+          applePaymentRequest: req,
+          sessionIdentifier: cfg.clover.merchantId,
+        });
+        btn.mount('#apay-btn');
+        got.apple = true;
+      } catch (e) { console.warn('Apple Pay unavailable', e); }
+    }
+    setWallets(got);
+  }, [walletsReady, planId, cfg]);
+
+  // Same path as a card: Clover saves it on file first, then charges month one,
+  // then starts the plan. If Clover won't keep a wallet card on file, nothing
+  // is charged and we ask for the card instead.
+  async function walletPay(token, kind) {
+    const v = live.current;
+    const status = (ok) => { if (kind === 'apple') try { cloverRef.current?.updateApplePaymentStatus(ok ? 'success' : 'failed'); } catch {} };
+    if (!v.consent || !v.name || !v.email) {
+      status(false);
+      setErr('Fill in your name and email and check the box first, then tap the button again.');
+      return;
+    }
+    setErr(''); setBusy(true);
+    try {
+      const res = await fetch('/api/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, wallet: kind, plate: v.plate, planId: v.planId, name: v.name, email: v.email, phone: v.phone, consent: true, exp: v.exp, sig: v.sig }),
+      });
+      const d = await res.json();
+      if (d.error) throw new Error(String(d.error).replace(/^[^:]+ failed \(\d+\): /, ''));
+      status(true);
+      setDone(d);
+    } catch (e2) {
+      status(false);
+      setErr(`${kind === 'apple' ? 'Apple Pay' : 'Google Pay'} didn't go through: ${e2.message} Nothing was charged. Please use the card form below.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const plan = cfg?.plans.find((p) => p.id === planId);
+  live.current = { plate, planId, name, email, phone, consent, exp, sig };
+  const walletReady = consent && name.trim() && /@/.test(email);
 
   async function submit(e) {
     e.preventDefault();
@@ -164,6 +260,20 @@ export default function JoinForm({ plate: rawPlate, planId: startPlan, kiosk, ex
         <label className="lbl" htmlFor="ph" style={{ marginTop: 10, display: 'block' }}>Mobile (optional, helps us find you if you change cars)</label>
         <input id="ph" name="tel" className="field" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
 
+        {cfg?.live && (
+          <div className="j-wallets" style={{ display: wallets.apple || wallets.google ? 'block' : 'none' }}>
+            <p className="lbl" style={{ marginTop: 14 }}>Fast pay</p>
+            <div className="j-wallet-row">
+              <div id="apay-btn" className="j-wallet" style={{ display: wallets.apple ? 'block' : 'none' }} />
+              <div id="gpay-btn" className="j-wallet" style={{ display: wallets.google ? 'block' : 'none' }} />
+              {!walletReady && (
+                <button type="button" className="j-wallet-cover" onClick={() => setErr('Fill in your name and email and check the box below first.')} aria-label="Fill in name, email and the agreement first" />
+              )}
+            </div>
+            {!walletReady && <p className="lbl j-wallet-hint">Fill in name, email and check the box below, then tap.</p>}
+            <p className="lbl j-or">or pay with card</p>
+          </div>
+        )}
         <p className="lbl" style={{ marginTop: 14 }}>Card</p>
         {cfg?.live ? (
           <div className="j-card">

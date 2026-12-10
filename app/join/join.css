@@ -44,3 +44,11 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 
 /* Stay below the iPhone status bar */
 .j-wrap { padding-top: calc(env(safe-area-inset-top) + 20px); }
+
+/* Apple Pay / Google Pay */
+.j-wallet-row { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.j-wallet { min-height: 48px; width: 100%; }
+.j-wallet iframe { width: 100% !important; min-height: 48px; border: 0; }
+.j-wallet-cover { position: absolute; inset: 0; background: rgba(255,255,255,.55); border: 0; border-radius: 10px; cursor: pointer; }
+.j-wallet-hint { margin-top: 6px; }
+.j-or { text-align: center; margin: 14px 0 0; }

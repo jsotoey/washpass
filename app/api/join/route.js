@@ -60,6 +60,7 @@ export async function PUT(req) {
   const b = await req.json();
   const plate = plateKey(b.plate);
   const { exp, sig } = signLink(plate);
-  const origin = new URL(req.url).origin;
+  // Join pages run on the domain registered for Apple Pay
+  const origin = process.env.PUBLIC_BASE_URL || (/vercel\.app$/.test(new URL(req.url).hostname) ? 'https://washpass.getfixro.com' : new URL(req.url).origin);
   return ok({ url: `${origin}/join?plate=${encodeURIComponent(plate)}&plan=${encodeURIComponent(b.planId || '')}&exp=${exp}&sig=${sig}` });
 }
