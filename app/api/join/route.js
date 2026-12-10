@@ -21,6 +21,13 @@ export const dynamic = 'force-dynamic';
 
 // Plans shown on the customer's sign-up page
 export async function GET(req) {
+  // Greeter: has this plate's sign-up landed, and is its member ticket open?
+  const watch = new URL(req.url).searchParams.get('watch');
+  if (watch) {
+    const denied = staffOnly(req);
+    if (denied) return denied;
+    try { return ok(await clover.joinWatch(plateKey(watch))); } catch (e) { return fail(e); }
+  }
   try {
     const plans = clover.isLive() ? await clover.getPlans() : demo.getPlans();
     const c = clover.cfg();
@@ -50,7 +57,7 @@ export async function POST(req) {
     if (!b.token) return ok({ error: 'Card was not captured. Try again.' });
     const res = await clover.join({ token: b.token, plate, planId: b.planId, name: b.name, email: b.email, phone: b.phone });
     // Print today's member slip now, after answering the phone
-    if (res?.ok && !res.subscriptionError) waitUntil(clover.joinTicket(plate));
+    if (res?.ok && !res.subscriptionError) waitUntil(clover.joinTicket(plate, res.plan));
     return ok(res);
   } catch (e) {
     return fail(e);

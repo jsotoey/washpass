@@ -470,46 +470,54 @@ export default function Greeter() {
     return () => clearInterval(t);
   }, []);
 
-  // While the QR is up, watch for the sign-up to land
+  // While the QR is up, watch for the sign-up to land. One cheap check every
+  // 2s (today's orders for this plate). The server prints the member slip
+  // itself the moment the sign-up goes through; the iPad only steps in if
+  // that ticket hasn't shown up 10 seconds later.
   useEffect(() => {
     if (join?.step !== 'qr' || !info) return;
-    const t = setInterval(async () => {
+    const plateNow = info.plate;
+    let stop = false;
+    let seenAt = null;
+    let fellBack = false;
+    const finish = async (ticket) => {
+      stop = true;
+      let d = null;
+      try { d = await api(`/api/lookup?plate=${encodeURIComponent(plateNow)}`); } catch {}
+      if (d) { setInfo(d); setPkg(d.membership?.covers || d.packages?.[0]?.name); }
+      setSlip({ plate: plateNow, pkg: d?.membership?.covers || '', due: 0, tag: 'MEMBER', time: Date.now(), care: d?.careNote || null, note: d?.membership?.planName || 'Member' });
+      setJoin((j) => (j ? { ...j, step: 'done', planName: d?.membership?.planName || j.planName, ticket, due: 0 } : j));
+      loadTickets();
+    };
+    const tick = async () => {
+      if (stop) return;
       try {
-        const d = await api(`/api/lookup?plate=${encodeURIComponent(info.plate)}`);
-        if (d.status === 'member') {
-          clearInterval(t);
-          setInfo(d);
-          setPkg(d.membership?.covers || d.packages[0]?.name);
-          setJoin((j) => ({ ...j, step: 'done', planName: d.membership?.planName, ticket: 'working' }));
-          // Today's wash is included. The server starts the member ticket
-          // and prints it the moment the sign-up lands; give it a few
-          // seconds, and only start one here if it hasn't appeared.
-          let dd = d;
-          for (let i = 0; i < 4 && !(dd.memberWashesToday > 0); i++) {
-            await new Promise((r) => setTimeout(r, 2500));
-            try { dd = await api(`/api/lookup?plate=${encodeURIComponent(d.plate)}`); } catch {}
-          }
-          if (dd.memberWashesToday > 0) {
-            setInfo(dd);
-            setSlip({ plate: dd.plate, pkg: dd.membership?.covers || '', due: 0, tag: 'MEMBER', time: Date.now(), care: dd.careNote || null, note: dd.membership?.planName || 'Member' });
-            setJoin((j) => ({ ...j, ticket: 'printed', due: 0 }));
-            loadTickets();
-          } else if (!d.memberWashUsed) {
+        const w = await api(`/api/join?watch=${encodeURIComponent(plateNow)}`);
+        if (stop) return;
+        if (w.memberTicket) return finish('printed');
+        if (w.signedUp) {
+          if (!seenAt) { seenAt = Date.now(); setJoin((j) => (j ? { ...j, landed: true } : j)); }
+          if (!fellBack && Date.now() - seenAt > 10000) {
+            fellBack = true;
             try {
-              const tk = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: d.plate, packageName: d.membership?.covers, payFull: false, sizeId: size, mats }) });
-              setSlip({ plate: tk.plate, pkg: [tk.package, tk.size && tk.size !== 'Car' ? tk.size : null].filter(Boolean).join(' · '), due: tk.due, tag: tk.tag, time: Date.now(), care: d.careNote || null, note: d.membership?.planName || 'Member' });
-              setJoin((j) => ({ ...j, ticket: tk.printed ? 'printed' : 'made', due: tk.due, paid: tk.autoPaid }));
-              loadTickets();
-            } catch (e) { setJoin((j) => ({ ...j, ticket: 'failed', ticketErr: e.message.replace(/^[^:]+ failed \(\d+\): /, '') })); }
-          } else {
-            setJoin((j) => ({ ...j, ticket: null }));
+              const d = await api(`/api/lookup?plate=${encodeURIComponent(plateNow)}`);
+              await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: plateNow, packageName: d.membership?.covers, payFull: false, sizeId: size, mats }) });
+              return finish('printed');
+            } catch (e) {
+              if (/Daily limit/.test(e.message)) return finish('printed');
+              stop = true;
+              setJoin((j) => (j ? { ...j, step: 'done', ticket: 'failed', ticketErr: e.message.replace(/^[^:]+ failed \(\d+\): /, '') } : j));
+              return;
+            }
           }
         }
       } catch {}
-    }, 3000);
-    return () => clearInterval(t);
+      if (!stop) setTimeout(tick, 2000);
+    };
+    tick();
+    return () => { stop = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [join?.step, info, api]);
+  }, [join?.step === 'qr' ? 'qr' : 'x', info?.plate]);
 
   const pr0 = info ? price(info, pkg) : null;
   const sz = info?.sizes?.find((z) => z.id === size) || null;
@@ -1109,7 +1117,13 @@ export default function Greeter() {
                 <button className="ghost" type="button" style={{ width: '100%' }} onClick={() => setJoin(null)}>Cancel</button>
               </>
             )}
-            {join.step === 'qr' && (
+            {join.step === 'qr' && join.landed && (
+              <>
+                <h3 className="cond" style={{ fontSize: 30, margin: '0 0 6px', color: 'var(--ok)' }}>They&apos;re in</h3>
+                <p>{fmt(info.plate)} paid. Printing today&apos;s member slip…</p>
+              </>
+            )}
+            {join.step === 'qr' && !join.landed && (
               <>
                 <h3 className="cond" style={{ fontSize: 28, margin: 0 }}>Scan to join</h3>
                 <p className="lbl">Camera app on their phone. Card goes straight to Clover.</p>
