@@ -1,4 +1,4 @@
-.q-wrap { min-height: 100vh; background: #0c2236; color: #e9f1f8; padding: max(12px, env(safe-area-inset-top)) 16px 24px; }
+.q-wrap { min-height: 100vh; background: #0c2236; color: #e9f1f8; padding: calc(env(safe-area-inset-top) + 28px) 16px 24px; }
 .q-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1200px; margin: 0 auto 12px; }
 .q-bar h1 { margin: 0; font: 700 28px 'Barlow Condensed', sans-serif; letter-spacing: .02em; }
 .q-brand { color: #b9cadb; font-size: 15px; }
@@ -18,10 +18,15 @@
 .q-tile.hold .q-plate, .q-tile.done .q-plate { font-size: 40px; }
 .q-meta { font-size: 15px; opacity: .85; }
 .q-care { font-size: 15px; font-weight: 600; }
-.q-tile button { margin-top: 8px; border: 0; border-radius: 12px; padding: 14px; font-size: 20px; font-weight: 700; background: #0c2236; color: #c6f432; }
+.q-tile button { margin-top: 8px; border: 2px solid #0c2236; border-radius: 12px; padding: 14px; font-size: 20px; font-weight: 700; background: #fff; color: #0c2236; }
+.q-tile button:active { background: #0c2236; color: #c6f432; }
 .q-tile button.undo { background: transparent; border: 1px solid #ffffff33; color: #b9cadb; font-size: 15px; padding: 8px; }
 .q-empty { color: #8ea3b7; font-size: 17px; padding: 12px 4px; }
 .q-err { max-width: 1200px; margin: 0 auto 12px; background: #5c1d1d; color: #fff; padding: 10px 14px; border-radius: 12px; }
 .q-done { max-width: 1200px; margin: 14px auto 0; }
 .q-done summary { cursor: pointer; color: #b9cadb; font-size: 16px; padding: 8px 0; }
 .q-done-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+
+.q-paid { justify-self: start; background: #e9f6c8; color: #3c5a0a; font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 999px; margin-top: 4px; }
+.q-done-tag { font-size: 13px; color: #8ea3b7; }
+@media (max-width: 600px) { .q-bar h1 { font-size: 24px; } .q-plate { font-size: 46px; } }

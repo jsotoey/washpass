@@ -66,10 +66,16 @@ export default function Queue() {
       <div className="q-meta">{t.tag === 'MEMBER' ? 'Member' : t.tag === 'FREEWASH' ? 'Free wash' : 'Paid wash'}{t.wash ? ` · ${t.wash}` : ''} · {clock(t.time)}</div>
       {t.care && <div className="q-care">🚗 {t.care}</div>}
       {kind === 'ready' && (
-        <button type="button" disabled={busy === t.id} onClick={() => keys(t.id, true)}>Keys returned ✓</button>
+        <>
+          <span className="q-paid">✓ PAID · ready for pickup</span>
+          <button type="button" disabled={busy === t.id} onClick={() => keys(t.id, true)}>🔑 Give keys to owner</button>
+        </>
       )}
       {kind === 'done' && (
+        <>
+        <span className="q-done-tag">Keys returned</span>
         <button type="button" className="undo" disabled={busy === t.id} onClick={() => keys(t.id, false)}>Undo</button>
+        </>
       )}
     </div>
   );
@@ -78,7 +84,7 @@ export default function Queue() {
     <div className="q-wrap">
       <header className="q-bar">
         <a href="/" className="q-brand">← WashPass</a>
-        <h1>Pickup board</h1>
+        <h1>Return keys</h1>
         <button type="button" className={`q-sound ${sound ? 'on' : ''}`} onClick={() => { setSound((s) => !s); if (!sound) chime(); }}>
           {sound ? '🔔 Chime on' : '🔕 Tap for chime'}
         </button>
@@ -88,18 +94,18 @@ export default function Queue() {
       {rows && (
         <main className="q-cols">
           <section>
-            <h2 className="q-h ready">Paid · give keys back <b>{ready.length}</b></h2>
+            <h2 className="q-h ready">Paid · ready for pickup <b>{ready.length}</b></h2>
             {ready.length === 0 ? <p className="q-empty">No paid cars waiting.</p> : ready.map((t) => <Tile key={t.id} t={t} kind="ready" />)}
           </section>
           <section>
-            <h2 className="q-h hold">Not paid yet · hold keys <b>{unpaid.length}</b></h2>
+            <h2 className="q-h hold">Waiting to pay · hold keys <b>{unpaid.length}</b></h2>
             {unpaid.length === 0 ? <p className="q-empty">Nobody waiting to pay.</p> : unpaid.map((t) => <Tile key={t.id} t={t} kind="hold" />)}
           </section>
         </main>
       )}
       {done.length > 0 && (
         <details className="q-done" open={showDone} onToggle={(e) => setShowDone(e.target.open)}>
-          <summary>Keys returned today ({done.length})</summary>
+          <summary>Keys returned to owner today ({done.length})</summary>
           <div className="q-done-list">{done.map((t) => <Tile key={t.id} t={t} kind="done" />)}</div>
         </details>
       )}

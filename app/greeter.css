@@ -296,3 +296,23 @@ a.go { display: block; text-align: center; text-decoration: none; padding: 15px 
 .scan-auto input { width: 20px; height: 20px; }
 
 .scan-hint { margin: 8px 0 0; font-weight: 600; color: var(--ink); }
+
+/* Gear menu */
+.gear { position: relative; }
+.gear summary { list-style: none; cursor: pointer; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 999px; border: 1px solid #ffffff2e; color: #e9f1f8; font-size: 20px; }
+.gear summary::-webkit-details-marker { display: none; }
+.gear-menu { position: absolute; right: 0; top: 46px; background: #fff; border-radius: 14px; box-shadow: 0 8px 24px #0004; padding: 6px; min-width: 180px; z-index: 20; display: grid; }
+.gear-menu a { color: var(--ink) !important; font-size: 16px !important; padding: 12px 14px; border-radius: 10px; margin: 0 !important; text-decoration: none; }
+.gear-menu a:hover { background: #f3f6fa; }
+/* Return keys, front and center */
+.keysbtn { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: #f3f6fa; color: var(--ink); text-decoration: none; border: 1.5px solid var(--line); }
+.keysbtn span { font-weight: 700; font-size: 16px; }
+.keysbtn b { font-size: 14px; font-weight: 600; color: var(--mute); }
+.keysbtn.has { background: #e9f6c8; border-color: #8fb51a; }
+.keysbtn.has b { color: #3c5a0a; }
+/* Phones: room below the status bar, short weather */
+@media (max-width: 600px) {
+  .bar { padding-top: calc(env(safe-area-inset-top) + 40px) !important; }
+  .wx-more { display: none; }
+  .wxchip { padding: 4px 9px; }
+}

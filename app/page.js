@@ -449,15 +449,20 @@ export default function Greeter() {
         {wx && (
           <button type="button" className={`wxchip ${wx.nextRain ? 'wet' : ''}`} aria-expanded={wxOpen} onClick={() => setWxOpen((o) => !o)}
             title="Weather: tap for the week">
-            {wx.nextRain ? '🌧️' : sky(wx.days[0].code, wx.days[0].rainChance)} {wx.days[0].hi}° · {wx.nextRain ? `rain ~${hr(wx.nextRain.t)}` : 'dry 12h'}
+            {wx.nextRain ? '🌧️' : sky(wx.days[0].code, wx.days[0].rainChance)} {wx.days[0].hi}°<span className="wx-more"> · {wx.nextRain ? `rain ~${hr(wx.nextRain.t)}` : 'dry 12h'}</span>
           </button>
         )}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
           {live === true && <span className="tag">Live on Clover</span>}
-          <a href="/queue" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Pickup</a>
-          <a href="/members" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Members</a>
-          <a href="/settings" style={{ color: '#b9cadb', fontSize: 14, marginRight: 8 }}>Settings</a>
+          <details className="gear">
+            <summary aria-label="Menu">⚙︎</summary>
+            <div className="gear-menu">
+              <a href="/queue">🔑 Return keys</a>
+              <a href="/members">Members</a>
+              <a href="/settings">Settings</a>
+            </div>
+          </details>
           <button type="button" className="lockbtn" onClick={lockNow} aria-label="Lock the greeter">Lock</button>
         </div>
       </div>
@@ -520,6 +525,15 @@ export default function Greeter() {
               Find by email, phone or name
             </button>
           </div>
+          {(() => {
+            const ready = tickets.filter((t) => t.paid && !t.keys).length;
+            return (
+              <a href="/queue" className={`keysbtn ${ready ? 'has' : ''}`}>
+                <span>🔑 Return keys</span>
+                <b>{ready ? `${ready} paid, ready for pickup` : 'No paid cars waiting'}</b>
+              </a>
+            );
+          })()}
           {live === false && (
             <p className="lbl" style={{ marginTop: 14 }}>Sample plates: K42LMP (member), N19TRV (past due), Y77BKD (free wash due), or any new plate.</p>
           )}
