@@ -10,6 +10,8 @@ export async function GET(req) {
   const denied = staffOnly(req);
   if (denied) return denied;
   try {
+    const pe = new URL(req.url).searchParams.get('print');
+    if (pe) return ok(await clover.printStatus(pe));
     return ok({ tickets: clover.isLive() ? await clover.recentTickets() : demo.recentTickets(), live: clover.isLive() });
   } catch (e) {
     return fail(e);
