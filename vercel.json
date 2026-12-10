@@ -1,3 +1,11 @@
 {
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "functions": {
+    "app/api/tickets/route.js": {
+      "maxDuration": 60
+    },
+    "app/api/join/route.js": {
+      "maxDuration": 60
+    }
+  }
 }
