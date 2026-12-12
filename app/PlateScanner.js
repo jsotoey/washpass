@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { STATES, cleanPlate, maxLen } from '../lib/plates';
 
 // Camera plate reader. Opens the back camera with a plate-shaped frame; on
 // "Read plate" it crops the frame, cleans up the image and reads it on the
@@ -123,7 +124,16 @@ if (typeof document !== 'undefined') {
 const AUTO_KEY = 'wp-autoscan';
 export function autoScanOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } }
 
-export default function PlateScanner({ onRead, onClose, onType, state, pin }) {
+export default function PlateScanner({ onRead, onClose, onFind, state, pin, startMode = 'scan' }) {
+  // One screen for finding the car: camera or typing, switch with the tabs.
+  // The camera keeps running while typing so switching back is instant.
+  const [mode, setMode] = useState(startMode);
+  const [typed, setTyped] = useState('');
+  const [st, setSt] = useState(state);
+  const typeRef = useRef(null);
+  useEffect(() => { if (mode === 'type') setTimeout(() => typeRef.current?.focus({ preventScroll: true }), 60); }, [mode]);
+  const press = (k) => setTyped((p) => (k === 'DEL' ? p.slice(0, -1) : cleanPlate(p + k, st)));
+  const submitTyped = (e) => { e?.preventDefault(); const p = cleanPlate(typed, st); if (p.length >= 2) onRead(p, st, { typed: true }); };
   const [auto, setAuto] = useState(autoScanOn);
   const [svc, setSvc] = useState(false); // Plate Recognizer set up?
   const [aspect, setAspect] = useState(null);
@@ -193,26 +203,51 @@ export default function PlateScanner({ onRead, onClose, onType, state, pin }) {
     <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a plate" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="sheet scan">
         <button type="button" className="sheet-x" aria-label="Close" onClick={onClose}>✕</button>
-        <h2 className="cond">Scan plate</h2>
-        <p className="lbl">Fill the green box with the plate, then tap Read plate.</p>
-        {/* The view takes the camera's own shape, so the green box sits over
-            exactly the part of the picture that gets read */}
-        <div className="scan-view" style={aspect ? { aspectRatio: String(aspect), width: `min(100%, calc(var(--scan-h) * ${aspect}))` } : undefined}>
-          <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setAspect(v.videoWidth / v.videoHeight); }} />
-          <div className="scan-frame" style={{ width: `${FRAME_W * 100}%` }} />
+        <h2 className="cond">Find the car</h2>
+        <div className="scan-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={mode === 'scan'} className={mode === 'scan' ? 'on' : ''} onClick={() => setMode('scan')}>📷 Scan</button>
+          <button type="button" role="tab" aria-selected={mode === 'type'} className={mode === 'type' ? 'on' : ''} onClick={() => setMode('type')}>⌨️ Type</button>
         </div>
-        {err && <div className="err">{err}</div>}
-        {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, and try again, or type it.</div>}
-        <div className="acts" style={{ marginTop: 10 }}>
-          <button type="button" className="go" disabled={!ready || busy || Boolean(err)} onClick={read}>
+        <div style={{ display: mode === 'scan' ? 'block' : 'none' }}>
+          <p className="lbl">Fill the green box with the plate, then tap Read plate.</p>
+          {/* The view takes the camera's own shape, so the green box sits over
+              exactly the part of the picture that gets read */}
+          <div className="scan-view" style={aspect ? { aspectRatio: String(aspect), width: `min(100%, calc(var(--scan-h) * ${aspect}))` } : undefined}>
+            <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setAspect(v.videoWidth / v.videoHeight); }} />
+            <div className="scan-frame" style={{ width: `${FRAME_W * 100}%` }} />
+          </div>
+          {err && <div className="err">{err}</div>}
+          {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, or tap Type.</div>}
+          <button type="button" className="go" style={{ width: '100%', marginTop: 10, minHeight: 60, fontSize: 20 }} disabled={!ready || busy || Boolean(err)} onClick={read}>
             {busy ? 'Reading…' : err ? 'Camera unavailable' : ready ? 'Read plate' : 'Opening camera…'}
           </button>
-          <button type="button" className="ghost" onClick={onType || onClose}>Type it instead</button>
         </div>
-        <label className="scan-auto">
+        {mode === 'type' && (
+          <form className="type-pane" onSubmit={submitTyped}>
+            <div className="type-row">
+              <select className="type-st" value={st} aria-label="Plate state" onChange={(e) => { setSt(e.target.value); setTyped((p) => cleanPlate(p, e.target.value)); }}>
+                {STATES.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+              <input ref={typeRef} className="type-in cond" value={typed} placeholder="PLATE" aria-label="License plate"
+                inputMode="none" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false"
+                maxLength={maxLen(st)} onChange={(e) => setTyped(cleanPlate(e.target.value, st))} />
+            </div>
+            <div className="kp" aria-label="Plate keypad">
+              {['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) => (
+                <div className="kp-row" key={row}>
+                  {row.split('').map((k) => <button type="button" key={k} onClick={() => press(k)} disabled={typed.length >= maxLen(st)}>{k}</button>)}
+                  {row === 'ZXCVBNM' && <button type="button" className="kp-del" onClick={() => press('DEL')} aria-label="Delete">⌫</button>}
+                </div>
+              ))}
+            </div>
+            <button type="submit" className="go" style={{ width: '100%', minHeight: 60, fontSize: 20 }} disabled={cleanPlate(typed, st).length < 2}>Look up {typed || ''}</button>
+            {onFind && <button type="button" className="linkbtn" style={{ marginTop: 6 }} onClick={onFind}>Find by name or phone instead</button>}
+          </form>
+        )}
+        {mode === 'scan' && <label className="scan-auto">
           <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch {} }} />
           Open the camera automatically on this device
-        </label>
+        </label>}
       </div>
     </div>
   );

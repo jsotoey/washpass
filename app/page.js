@@ -249,6 +249,7 @@ export default function Greeter() {
   const [lockMinutes, setLockMinutes] = useState(5);
   const [cfg, setCfg] = useState({}); // wash settings the screen uses (weather, auto-next, upsell)
   const [typing, setTyping] = useState(false); // home: plate box open instead of the big Scan button
+  const [scanMode, setScanMode] = useState('scan'); // which tab the find-the-car sheet opens on
   const [reports, setReports] = useState(false); // owner view: chart, past days, every ticket
   useEffect(() => { setReports(new URLSearchParams(window.location.search).get('view') === 'reports'); }, []);
   // After the slip prints, go back to the big Scan button on its own (Settings: autoNext seconds, 0 = stay)
@@ -426,7 +427,7 @@ export default function Greeter() {
     if (needPin || !autoScanOn()) return;
     let fresh = true;
     try { fresh = !sessionStorage.getItem('wp-launched'); sessionStorage.setItem('wp-launched', '1'); } catch {}
-    if (fresh && !infoRef.current) { setKpOpen(false); setScanning(true); }
+    if (fresh && !infoRef.current) { setKpOpen(false); setScanMode('scan'); setScanning(true); }
   }, [needPin]);
 
 
@@ -525,7 +526,7 @@ export default function Greeter() {
     setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false); setTyping(false);
     if (noScan === true) { setKpOpen(false); return; }
     setSent(null);
-    if (autoScanOn()) { setKpOpen(false); setScanning(true); return; }
+    if (autoScanOn()) { setKpOpen(false); setScanMode('scan'); setScanning(true); return; }
     if (touch) setKpOpen(true);
     setTimeout(() => inputRef.current?.focus(), 50);
   }
@@ -661,7 +662,7 @@ export default function Greeter() {
               <details className="gear">
                 <summary className="hbtn" aria-label="Menu">☰</summary>
                 <div className="gear-menu">
-                  <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(false); setTyping(true); setTimeout(() => inputRef.current?.focus(), 50); }}>⌨️ Type a plate</button>
+                  <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(false); setScanMode('type'); setScanning(true); }}>⌨️ Type a plate</button>
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setFind({ q: '', from: null, results: null, busy: false, err: '' }); }}>🔎 Find by name or phone</button>
                   <a href="/queue">🔑 Return keys</a>
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(true); }}>📅 Past days and reports</button>
@@ -695,11 +696,11 @@ export default function Greeter() {
       <div className={`g-main ${info ? '' : 'idle'}`}>
         {!reports && !info && !sent && !typing && !plate && !scanning && (
           <section className="home" style={{ gridColumn: '1 / -1' }}>
-            <button type="button" className="home-scan" onClick={() => { setKpOpen(false); setScanning(true); }}>
+            <button type="button" className="home-scan" onClick={() => { setKpOpen(false); setScanMode('scan'); setScanning(true); }}>
               <span aria-hidden="true">📷</span>Scan plate
             </button>
             <div className="home-links">
-              <button type="button" onClick={() => { setTyping(true); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}>⌨️ Type plate</button>
+              <button type="button" onClick={() => { setKpOpen(false); setScanMode('type'); setScanning(true); }}>⌨️ Type plate</button>
               <button type="button" onClick={() => setFind({ q: '', from: null, results: null, busy: false, err: '' })}>🔎 Name or phone</button>
             </div>
             {(() => {
@@ -736,7 +737,7 @@ export default function Greeter() {
                   placeholder="PLATE" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
                 />
                 {plate && <button type="button" className="plate-x" onClick={clear} aria-label="Clear plate">✕</button>}
-                <button type="button" className="plate-cam" onClick={() => { setKpOpen(false); setScanning(true); }} aria-label="Scan plate with the camera">📷</button>
+                <button type="button" className="plate-cam" onClick={() => { setKpOpen(false); setScanMode('scan'); setScanning(true); }} aria-label="Scan plate with the camera">📷</button>
               </div>
               <button className="go plate-go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>{busy ? '…' : 'Look up'}</button>
             </div>
@@ -968,8 +969,8 @@ export default function Greeter() {
               {sent.state === 'noprint' && `Ticket is open in Clover, but the slip didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip if they want paper.`}
             </p>
             {(() => {
-              const doScan = () => { setSent(null); setKpOpen(false); setScanning(true); };
-              const doType = () => { setSent(null); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); };
+              const doScan = () => { setSent(null); setKpOpen(false); setScanMode('scan'); setScanning(true); };
+              const doType = () => { setSent(null); setKpOpen(false); setScanMode('type'); setScanning(true); };
               const first = nextWay === 'scan' ? ['📷 Scan next plate', doScan] : ['⌨️ Type next plate', doType];
               const other = nextWay === 'scan' ? ['Type it instead', doType] : ['Scan it instead', doScan];
               return (
@@ -1033,13 +1034,14 @@ export default function Greeter() {
       {scanning && (
         <PlateScanner
           onClose={() => setScanning(false)}
-          onType={() => { setScanning(false); setTyping(true); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 80); }}
+          onFind={() => { setScanning(false); setFind({ q: '', from: null, results: null, busy: false, err: '' }); }}
+          startMode={scanMode}
           state={state} pin={getPin()}
-          onRead={(read, readState) => {
+          onRead={(read, readState, how) => {
             const st = readState && STATES.includes(readState) ? readState : state;
             const p = cleanPlate(read, st);
             setScanning(false); setState(st); setPlate(p);
-            say(`Read ${p}${readState ? ` (${st})` : ''} from the camera. Check it matches the car.`);
+            if (!how?.typed) say(`Read ${p}${readState ? ` (${st})` : ''} from the camera. Check it matches the car.`);
             lookup(p, st);
           }}
         />

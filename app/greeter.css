@@ -478,3 +478,10 @@ body.on-clover .home-scan { min-height: 230px; }
 .trow .tdesc b { font-weight: 500; font-size: 14px; }
 button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-height: 0; font: inherit; color: inherit; }
 .home-past { justify-self: center; background: none; border: 0; color: #185fa5; font-weight: 600; font-size: 16px; min-height: 44px; }
+.scan-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: #eef2f6; padding: 4px; border-radius: 14px; margin: 6px 0 10px; }
+.scan-tabs button { min-height: 46px; border-radius: 10px; background: transparent; border: 0; font-weight: 700; font-size: 17px; color: #475569; }
+.scan-tabs button.on { background: #fff; color: #0b2034; box-shadow: 0 1px 3px #0b20342a; }
+.type-pane { display: grid; gap: 10px; }
+.type-row { display: grid; grid-template-columns: 76px 1fr; gap: 8px; }
+.type-st { min-height: 64px; border: 2px solid #0b2034; border-radius: 12px; font-weight: 700; font-size: 18px; padding: 0 8px; background: #fff; }
+.type-in { min-height: 64px; border: 2px solid #0b2034; border-radius: 12px; font-size: 36px; font-weight: 700; letter-spacing: .08em; padding: 0 12px; text-transform: uppercase; width: 100%; }
