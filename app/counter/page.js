@@ -59,6 +59,13 @@ export default function Counter() {
     if (d) document.body.classList.add('on-clover');
   }, []);
 
+
+  // Menus close on any tap outside them (and never sit on top of a sheet)
+  useEffect(() => {
+    const close = (e) => document.querySelectorAll('details.gear[open], details.ct-menu[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, []);
   const say = (m) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? '' : t)), 3500); };
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 50);
 

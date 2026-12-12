@@ -57,3 +57,8 @@ body { padding-bottom: env(safe-area-inset-bottom); }
   .mtable .m-joined { display: none; }
   .mtable .m-next { grid-column: 1 / -1; color: #667; font-size: 14px; }
 }
+
+/* Taps: no double-tap-zoom wait, no grey flash, instant pressed look */
+button, a, summary, select, [role="button"], label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled), a[role="button"]:active, summary:active { filter: brightness(.92); transform: translateY(1px); }
+.modal { z-index: 50; }

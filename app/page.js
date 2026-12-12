@@ -251,9 +251,17 @@ export default function Greeter() {
   // ---- Lock: PIN again after idle time (from Settings), or the Lock button ----
   const [lockMinutes, setLockMinutes] = useState(5);
   const [cfg, setCfg] = useState({}); // wash settings the screen uses (weather, auto-next, upsell)
+
+  // Menus close on any tap outside them (and never sit on top of a sheet)
+  useEffect(() => {
+    const close = (e) => document.querySelectorAll('details.gear[open], details.ct-menu[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; });
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, []);
   const canDo = (action) => can({ role }, action, cfg);
   const [typing, setTyping] = useState(false); // home: plate box open instead of the big Scan button
   const [scanMode, setScanMode] = useState('scan'); // which tab the find-the-car sheet opens on
+  useEffect(() => { if (scanning) document.querySelectorAll('details.gear[open]').forEach((d) => { d.open = false; }); }, [scanning]);
   const [reports, setReports] = useState(false); // owner view: chart, past days, every ticket
   useEffect(() => { setReports(new URLSearchParams(window.location.search).get('view') === 'reports'); }, []);
   // After the slip prints, go back to the big Scan button on its own (Settings: autoNext seconds, 0 = stay)
