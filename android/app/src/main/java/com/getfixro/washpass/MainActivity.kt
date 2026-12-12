@@ -1,0 +1,119 @@
+package com.getfixro.washpass
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * WashPass on Clover devices: the WashPass screens full screen, plus a small
+ * bridge (window.CloverBridge) for the things only the device can do:
+ * Clover's own payment screen, saving a card with a tap or dip, and printing.
+ * Card numbers never pass through WashPass: Clover hands back tokens only.
+ */
+class MainActivity : AppCompatActivity() {
+
+    lateinit var web: WebView
+        private set
+    private lateinit var bridge: CloverBridge
+    private var pendingCamera: PermissionRequest? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        setContentView(web)
+
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true // the staff PIN and defaults live in localStorage
+            mediaPlaybackRequiresUserGesture = false // live plate camera
+            userAgentString = "$userAgentString WashPassClover/${BuildConfig.VERSION_NAME}"
+        }
+
+        bridge = CloverBridge(this)
+        web.addJavascriptInterface(bridge, "CloverBridge")
+
+        web.webViewClient = object : WebViewClient() {
+            // Stay inside WashPass; anything else (the public website) opens in the browser
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                if (url.startsWith(BuildConfig.WASHPASS_URL)) return false
+                startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                return true
+            }
+        }
+
+        web.webChromeClient = object : WebChromeClient() {
+            // The plate scanner asks for the camera through the web page
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE !in request.resources) {
+                        request.deny(); return@runOnUiThread
+                    }
+                    if (hasCamera()) request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                    else {
+                        pendingCamera = request
+                        ActivityCompat.requestPermissions(this@MainActivity, arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+                    }
+                }
+            }
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (web.canGoBack()) web.goBack() else finish()
+            }
+        })
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState)
+        else web.loadUrl("${BuildConfig.WASHPASS_URL}/?device=clover")
+    }
+
+    private fun hasCamera() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAMERA) {
+            val req = pendingCamera ?: return
+            pendingCamera = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) req.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            else req.deny()
+        }
+    }
+
+    @Deprecated("Clover's pay screen reports back through onActivityResult")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == CloverBridge.REQ_PAY) bridge.onPayResult(resultCode, data)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        web.saveState(outState)
+    }
+
+    override fun onDestroy() {
+        bridge.close()
+        super.onDestroy()
+    }
+
+    /** Send a result back to the page: window.WashPassNative?.on(event, data) */
+    fun toPage(event: String, json: String) {
+        val js = "window.WashPassNative && window.WashPassNative.on(${org.json.JSONObject.quote(event)}, $json)"
+        runOnUiThread { web.evaluateJavascript(js, null) }
+    }
+
+    companion object { const val REQ_CAMERA = 41 }
+}

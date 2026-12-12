@@ -27,6 +27,14 @@ export async function POST(req) {
   let serial;
   try {
     const b = await req.json();
+    // From the WashPass app on a Clover device: the card was already saved on
+    // the device itself, so only the token arrives here
+    if (b.action === 'joinToken') {
+      const plate = normPlate(b.plate);
+      if (!plate || !b.token || !b.planId) return ok({ error: 'Missing plate, plan or card.' });
+      const r = await join({ token: b.token, plate, planId: b.planId, name: 'Member', counter: true });
+      return ok(r);
+    }
     serial = b.serial;
     if (!serial) return ok({ error: 'Pick a device.' });
     if (b.action === 'save') {

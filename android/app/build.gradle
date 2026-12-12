@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.getfixro.washpass'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.getfixro.washpass'
+        // Clover Mini 2 / Flex 3 run Android 7.1 (API 25); newer devices are higher
+        minSdk 25
+        targetSdk 33
+        versionCode 1
+        versionName '0.1.0'
+        // The WashPass site the app opens. Override with -PwashpassUrl=...
+        buildConfigField 'String', 'WASHPASS_URL', "\"${project.findProperty('washpassUrl') ?: 'https://washpass-two.vercel.app'}\""
+        // Clover remote app id (RAID) of the WashPass private app
+        buildConfigField 'String', 'CLOVER_RAID', "\"${project.findProperty('cloverRaid') ?: ''}\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.10.0'
+    // Clover SDK: account, printer, payment intents; connector: vault a card on the device
+    implementation 'com.clover.sdk:clover-android-sdk:latest.release'
+    implementation 'com.clover.sdk:clover-android-connector-sdk:latest.release'
+}

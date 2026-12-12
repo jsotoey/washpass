@@ -1,0 +1,161 @@
+package com.getfixro.washpass
+
+import android.accounts.Account
+import android.app.Activity
+import android.content.Intent
+import android.os.Build
+import android.webkit.JavascriptInterface
+import org.json.JSONArray
+import org.json.JSONObject
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Proxy
+
+/**
+ * What the WashPass page can ask the Clover device to do. Exposed to the page
+ * as window.CloverBridge; results come back through window.WashPassNative.on().
+ *
+ * Clover classes are reached by name at run time, so the app still opens on a
+ * plain Android emulator (no Clover services) and the page simply sees
+ * isClover() == false.
+ */
+class CloverBridge(private val activity: MainActivity) {
+
+    private var pendingPayOrder: String? = null
+    private var connector: Any? = null
+
+    // ---------- Device info ----------
+
+    private fun account(): Account? = try {
+        val cls = Class.forName("com.clover.sdk.util.CloverAccount")
+        cls.getMethod("getAccount", android.content.Context::class.java).invoke(null, activity) as? Account
+    } catch (e: Throwable) { null }
+
+    @JavascriptInterface
+    fun isClover(): Boolean = account() != null
+
+    @JavascriptInterface
+    fun info(): String = JSONObject()
+        .put("clover", isClover())
+        .put("model", Build.MODEL)
+        .put("manufacturer", Build.MANUFACTURER)
+        .put("android", Build.VERSION.SDK_INT)
+        .put("app", BuildConfig.VERSION_NAME)
+        .toString()
+
+    // ---------- Pay an existing WashPass ticket on Clover's payment screen ----------
+
+    /** Opens Clover's own pay screen for the ticket (a Clover order). */
+    @JavascriptInterface
+    fun pay(orderId: String) {
+        activity.runOnUiThread {
+            try {
+                val intents = Class.forName("com.clover.sdk.v1.Intents")
+                val action = intents.getField("ACTION_CLOVER_PAY").get(null) as String
+                val extraOrder = intents.getField("EXTRA_ORDER_ID").get(null) as String
+                val i = Intent(action).putExtra(extraOrder, orderId)
+                pendingPayOrder = orderId
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(i, REQ_PAY)
+            } catch (e: Throwable) {
+                activity.toPage("pay", fail(orderId, "Clover's payment screen isn't available on this device (${e.javaClass.simpleName})."))
+            }
+        }
+    }
+
+    fun onPayResult(resultCode: Int, data: Intent?) {
+        val orderId = pendingPayOrder ?: return
+        pendingPayOrder = null
+        val out = JSONObject().put("orderId", orderId).put("ok", resultCode == Activity.RESULT_OK)
+        if (resultCode != Activity.RESULT_OK) out.put("error", "Payment was cancelled.")
+        activity.toPage("pay", out.toString())
+    }
+
+    // ---------- Save a card with a tap or dip (new members) ----------
+
+    /**
+     * Asks the customer to tap, dip or swipe and returns a card token only.
+     * WashPass then starts the membership on its server with that token.
+     */
+    @JavascriptInterface
+    fun vaultCard() {
+        val acct = account()
+        if (acct == null) { activity.toPage("vault", fail(null, "Not a Clover device.")); return }
+        try {
+            val c = connector ?: makeConnector(acct).also { connector = it }
+            // Default entry methods: tap, dip and swipe
+            c.javaClass.methods.first { it.name == "vaultCard" && it.parameterTypes.size == 1 }
+                .invoke(c, null)
+        } catch (e: Throwable) {
+            activity.toPage("vault", fail(null, "Couldn't start the card reader: ${e.cause?.message ?: e.message}"))
+        }
+    }
+
+    private fun makeConnector(acct: Account): Any {
+        val listenerCls = Class.forName("com.clover.connector.sdk.v3.IPaymentConnectorListener")
+        val handler = InvocationHandler { proxy, method, args ->
+            when (method.name) {
+                "onVaultCardResponse" -> onVault(args?.getOrNull(0))
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === args?.getOrNull(0)
+                "toString" -> "WashPassConnectorListener"
+            }
+            null
+        }
+        val listener = Proxy.newProxyInstance(listenerCls.classLoader, arrayOf(listenerCls), handler)
+        val cls = Class.forName("com.clover.connector.sdk.v3.PaymentConnector")
+        val ctor = cls.constructors.first { it.parameterTypes.size == 4 }
+        return ctor.newInstance(activity, acct, listener, BuildConfig.CLOVER_RAID)
+    }
+
+    private fun onVault(resp: Any?) {
+        try {
+            if (resp == null) { activity.toPage("vault", fail(null, "No answer from the card reader.")); return }
+            val success = resp.javaClass.getMethod("isSuccess").invoke(resp) as? Boolean ?: false
+            if (!success) {
+                val reason = runCatching { resp.javaClass.getMethod("getMessage").invoke(resp) as? String }.getOrNull()
+                activity.toPage("vault", fail(null, reason ?: "The card wasn't saved.")); return
+            }
+            val card = resp.javaClass.getMethod("getCard").invoke(resp)
+            fun str(name: String) = runCatching { card?.javaClass?.getMethod(name)?.invoke(card) as? String }.getOrNull()
+            val out = JSONObject()
+                .put("ok", true)
+                .put("token", str("getToken") ?: "")
+                .put("last4", str("getLast4") ?: "")
+                .put("first6", str("getFirst6") ?: "")
+            activity.toPage("vault", out.toString())
+        } catch (e: Throwable) {
+            activity.toPage("vault", fail(null, "Couldn't read the card reader's answer."))
+        }
+    }
+
+    // ---------- Print on the device's own printer ----------
+
+    /** lines: JSON array of strings. Prints right away, no cloud print queue. */
+    @JavascriptInterface
+    fun printLines(linesJson: String): Boolean {
+        val acct = account() ?: return false
+        return try {
+            val arr = JSONArray(linesJson)
+            val lines = (0 until arr.length()).map { arr.optString(it) }
+            val builderCls = Class.forName("com.clover.sdk.v1.printer.job.TextPrintJob\$Builder")
+            val builder = builderCls.getConstructor().newInstance()
+            builderCls.getMethod("lines", List::class.java).invoke(builder, lines)
+            val job = builderCls.getMethod("build").invoke(builder)
+            job.javaClass.getMethod("print", android.content.Context::class.java, Account::class.java).invoke(job, activity, acct)
+            true
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    fun close() {
+        runCatching { connector?.javaClass?.getMethod("dispose")?.invoke(connector) }
+        connector = null
+    }
+
+    private fun fail(orderId: String?, msg: String) = JSONObject()
+        .put("ok", false).put("error", msg).apply { if (orderId != null) put("orderId", orderId) }
+        .toString()
+
+    companion object { const val REQ_PAY = 42 }
+}

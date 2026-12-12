@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { inCloverApp, saveCardOnDevice } from '../../lib/native';
 
 // Test page: start a membership with one dip/tap on a Clover device.
 function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } }
@@ -30,6 +31,23 @@ export default function CounterTest() {
   }
 
   useEffect(() => { const p = getPin(); setPin(p); if (p) load(p); }, []);
+
+  // Inside the WashPass app on a Clover device: save the card right here
+  async function runOnThisDevice() {
+    setBusy('Tap, insert or swipe a card on this device…'); setOut(null);
+    try {
+      const v = await saveCardOnDevice();
+      if (!v.ok || !v.token) { setOut(v); return; }
+      setBusy('Card saved. Starting the membership…');
+      const r = await fetch('/api/counter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin },
+        body: JSON.stringify({ action: 'joinToken', token: v.token, plate, planId }),
+      });
+      setOut({ ...(await r.json()), card: v.last4 ? `•••• ${v.last4}` : null });
+    } catch (e) { setOut({ error: String(e) }); }
+    finally { setBusy(''); }
+  }
 
   async function run(action) {
     setBusy(action === 'save' ? 'Waiting for a card on the device…' : 'Waiting for a card on the device… then starting the membership');
@@ -80,6 +98,7 @@ export default function CounterTest() {
             {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · ${(p.amount / 100).toFixed(2)}/mo</option>)}
           </select>
           <button style={s.btn} disabled={!!busy || !serial || !plate || !planId} onClick={() => run('join')}>2. Start membership</button>
+          {inCloverApp() && <button style={s.btn} disabled={!!busy || !plate || !planId} onClick={runOnThisDevice}>Start membership on THIS device</button>}
           <button style={{ ...s.btn, ...s.alt }} disabled={!!busy} onClick={() => load()}>Recheck devices</button>
         </>
       )}

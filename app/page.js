@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
+import { inCloverApp, payOnDevice } from '../lib/native';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
@@ -1200,6 +1201,20 @@ export default function Greeter() {
                       <p className="lbl">Nothing to pay. Sandra closes it at the counter (add-ons like air fresheners still get charged).</p>
                     ) : (
                       <p className="lbl">Not paid yet. Sandra rings it up at the counter.</p>
+                    )}
+                    {!detail.paid && !(detail.payments || []).length && inCloverApp() && (
+                      <>
+                        <button className="go" type="button" style={{ width: '100%', marginTop: 10 }} disabled={detail.paying}
+                          onClick={async () => {
+                            setDetail((x) => ({ ...x, paying: true, payErr: null }));
+                            const r = await payOnDevice(detail.id);
+                            if (r.ok) { setDetail(null); loadTickets(); }
+                            else setDetail((x) => (x ? { ...x, paying: false, payErr: r.error || 'Payment not finished.' } : x));
+                          }}>
+                          {detail.paying ? 'Waiting for payment…' : 'Pay on this device'}
+                        </button>
+                        {detail.payErr && <p className="err">{detail.payErr}</p>}
+                      </>
                     )}
                   </section>
 
