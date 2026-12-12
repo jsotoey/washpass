@@ -44,4 +44,4 @@ hardware (a Dev Kit, or the merchant's devices once Clover approves the app).
 - Whether a card token saved on the device works with the Ecommerce API
   (`/api/counter` action `joinToken`). If not, the counter flow switches to
   Clover's Cloud Pay Display "tokenize" request with `tokenType: ECOMM_COMPAT`.
-- Clover SDK versions are `latest.release` until the first build pins them.
+- Clover SDK pinned to 341 (first build, Dec 11 2026).

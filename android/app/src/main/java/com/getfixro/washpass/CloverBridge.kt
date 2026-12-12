@@ -83,15 +83,15 @@ class CloverBridge(private val activity: MainActivity) {
         try {
             val c = connector ?: makeConnector(acct).also { connector = it }
             // Default entry methods: tap, dip and swipe
-            c.javaClass.methods.first { it.name == "vaultCard" && it.parameterTypes.size == 1 }
-                .invoke(c, null)
+            val entry = Class.forName("com.clover.connector.sdk.v3.CardEntryMethods").getField("DEFAULT").getInt(null)
+            c.javaClass.getMethod("vaultCard", Int::class.javaPrimitiveType).invoke(c, entry)
         } catch (e: Throwable) {
             activity.toPage("vault", fail(null, "Couldn't start the card reader: ${e.cause?.message ?: e.message}"))
         }
     }
 
     private fun makeConnector(acct: Account): Any {
-        val listenerCls = Class.forName("com.clover.connector.sdk.v3.IPaymentConnectorListener")
+        val listenerCls = Class.forName("com.clover.sdk.v3.connector.IPaymentConnectorListener")
         val handler = InvocationHandler { proxy, method, args ->
             when (method.name) {
                 "onVaultCardResponse" -> onVault(args?.getOrNull(0))
@@ -103,14 +103,14 @@ class CloverBridge(private val activity: MainActivity) {
         }
         val listener = Proxy.newProxyInstance(listenerCls.classLoader, arrayOf(listenerCls), handler)
         val cls = Class.forName("com.clover.connector.sdk.v3.PaymentConnector")
-        val ctor = cls.constructors.first { it.parameterTypes.size == 4 }
+        val ctor = cls.constructors.first { it.parameterTypes.size == 4 && it.parameterTypes[3] == String::class.java }
         return ctor.newInstance(activity, acct, listener, BuildConfig.CLOVER_RAID)
     }
 
     private fun onVault(resp: Any?) {
         try {
             if (resp == null) { activity.toPage("vault", fail(null, "No answer from the card reader.")); return }
-            val success = resp.javaClass.getMethod("isSuccess").invoke(resp) as? Boolean ?: false
+            val success = resp.javaClass.getMethod("getSuccess").invoke(resp) as? Boolean ?: false
             if (!success) {
                 val reason = runCatching { resp.javaClass.getMethod("getMessage").invoke(resp) as? String }.getOrNull()
                 activity.toPage("vault", fail(null, reason ?: "The card wasn't saved.")); return

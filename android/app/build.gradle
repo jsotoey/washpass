@@ -38,6 +38,6 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'androidx.webkit:webkit:1.10.0'
     // Clover SDK: account, printer, payment intents; connector: vault a card on the device
-    implementation 'com.clover.sdk:clover-android-sdk:latest.release'
-    implementation 'com.clover.sdk:clover-android-connector-sdk:latest.release'
+    implementation 'com.clover.sdk:clover-android-sdk:341'
+    implementation 'com.clover.sdk:clover-android-connector-sdk:341'
 }
