@@ -21,7 +21,7 @@ function ago(t) {
 }
 const clock = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-const day = (t) => new Date(Number(t)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' });
+const weekdayOf = (t) => new Date(Number(t)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' });
 const hr = (t) => new Date(Number(t)).toLocaleTimeString('en-US', { hour: 'numeric', timeZone: 'America/New_York' });
 const when = (t) => (t ? new Date(Number(t)).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : '');
 const sky = (code, chance) => (code >= 71 && code <= 77 ? '❄️' : chance >= 50 || (code >= 51 && code <= 67) || code >= 80 ? '🌧️' : code >= 2 ? '⛅' : '☀️');
@@ -698,7 +698,7 @@ export default function Greeter() {
           <div className="wx-days">
             {wx.days.slice(1, 7).map((d) => (
               <div key={d.day} className={d.rainChance >= 50 ? 'wet' : ''}>
-                <small>{day(d.day)}</small><span>{sky(d.code, d.rainChance)}</span><b>{d.rainChance}%</b>
+                <small>{weekdayOf(d.day)}</small><span>{sky(d.code, d.rainChance)}</span><b>{d.rainChance}%</b>
               </div>
             ))}
           </div>
