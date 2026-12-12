@@ -13,6 +13,7 @@ export default function Settings() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cleanup, setCleanup] = useState(null); // null | 'ask' | 'running' | result
 
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': pin() } }).then((r) => r.json()).then((d) => {
@@ -152,6 +153,36 @@ export default function Settings() {
                 <input className="field" type="password" inputMode="numeric" value={ownerPin} onChange={(e) => setOwnerPin(e.target.value)} />
               </label>
             )}
+            <h3 className="cond">Test data</h3>
+            <div className="set-row" style={{ display: 'block' }}>
+              <span><b>Remove test plans</b><small>Cancels every membership on a plan with TEST in its name, then deletes those plans from Clover. Past payments stay in Clover&apos;s records.</small></span>
+              {cleanup === null && <button type="button" className="ghost" style={{ marginTop: 8 }} onClick={() => setCleanup('ask')}>Remove test plans…</button>}
+              {cleanup === 'ask' && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button type="button" className="ghost" onClick={() => setCleanup(null)}>Keep them</button>
+                  <button type="button" className="go" style={{ background: '#b42318', color: '#fff' }} onClick={async () => {
+                    setCleanup('running');
+                    try {
+                      const r = await fetch('/api/cleanup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin(), 'x-owner-pin': ownerPin }, body: JSON.stringify({ confirm: 'REMOVE' }) });
+                      const d = await r.json();
+                      setCleanup(d.error ? { error: d.error } : d);
+                    } catch (e2) { setCleanup({ error: e2.message }); }
+                  }}>Yes, remove them</button>
+                </div>
+              )}
+              {cleanup === 'running' && <p className="lbl">Removing…</p>}
+              {cleanup && typeof cleanup === 'object' && (
+                cleanup.error ? <p className="err">{cleanup.error}</p> : (
+                  <div className="lbl" style={{ marginTop: 8 }}>
+                    {cleanup.plans.length === 0 && <p>No test plans left.</p>}
+                    {cleanup.plans.map((p) => (
+                      <p key={p.plan}><b>{p.plan}</b>: {p.cancelled} membership{p.cancelled === 1 ? '' : 's'} cancelled · {p.deleted ? 'plan deleted' : p.deactivated ? 'plan switched off (Clover kept it for its history)' : `plan not removed: ${p.error}`}{p.failed.length ? ` · ${p.failed.length} couldn't be cancelled` : ''}</p>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+
             {msg && <p className="ok-msg">{msg}</p>}
             <button className="go" type="submit" disabled={busy} style={{ width: '100%', marginTop: 12 }}>{busy ? 'Saving…' : 'Save settings'}</button>
             <p className="lbl" style={{ marginTop: 10 }}>Settings are saved in this wash&apos;s Clover account.</p>
