@@ -664,7 +664,7 @@ export default function Greeter() {
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(false); setTyping(true); setTimeout(() => inputRef.current?.focus(), 50); }}>⌨️ Type a plate</button>
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setFind({ q: '', from: null, results: null, busy: false, err: '' }); }}>🔎 Find by name or phone</button>
                   <a href="/queue">🔑 Return keys</a>
-                  {role === 'owner' && <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(true); }}>📊 Reports</button>}
+                  <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(true); }}>📅 Past days and reports</button>
                   {role === 'owner' && <a href="/members">Members</a>}
                   {role === 'owner' && <a href="/settings">Settings</a>}
                   {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
@@ -707,11 +707,12 @@ export default function Greeter() {
               const members = tickets.filter((t) => t.tag === 'MEMBER').length;
               const counter = tickets.filter((t) => !t.paid && t.tag !== 'MEMBER' && t.total !== 0).length;
               return (
-                <div className="home-nums">
+                <button type="button" className="home-nums" onClick={() => { window.history.replaceState(null, '', '/?view=reports'); setReports(true); setDay(''); }} aria-label="Today's cars, past days and reports">
                   <div><b>{cars}</b><small>cars today</small></div>
                   <div><b>{members}</b><small>members</small></div>
                   <div className={counter ? 'warn' : ''}><b>{counter}</b><small>at the counter</small></div>
-                </div>
+                </button>
+                <button type="button" className="home-past" onClick={() => { window.history.replaceState(null, '', '/?view=reports'); setReports(true); setDay(''); }}>📅 Past days ›</button>
               );
             })()}
             {err && <div className="err">{err}</div>}
@@ -1030,6 +1031,7 @@ export default function Greeter() {
       {scanning && (
         <PlateScanner
           onClose={() => setScanning(false)}
+          onType={() => { setScanning(false); setTyping(true); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 80); }}
           state={state} pin={getPin()}
           onRead={(read, readState) => {
             const st = readState && STATES.includes(readState) ? readState : state;

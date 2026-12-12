@@ -476,3 +476,5 @@ body.on-clover .home-scan { min-height: 230px; }
 .list { gap: 0; }
 .trow .p { background: none; border: 0; padding: 0; font-size: 20px; min-width: 86px; }
 .trow .tdesc b { font-weight: 500; font-size: 14px; }
+button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-height: 0; font: inherit; color: inherit; }
+.home-past { justify-self: center; background: none; border: 0; color: #185fa5; font-weight: 600; font-size: 16px; min-height: 44px; }

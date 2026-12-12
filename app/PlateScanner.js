@@ -123,7 +123,7 @@ if (typeof document !== 'undefined') {
 const AUTO_KEY = 'wp-autoscan';
 export function autoScanOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } }
 
-export default function PlateScanner({ onRead, onClose, state, pin }) {
+export default function PlateScanner({ onRead, onClose, onType, state, pin }) {
   const [auto, setAuto] = useState(autoScanOn);
   const [svc, setSvc] = useState(false); // Plate Recognizer set up?
   const [aspect, setAspect] = useState(null);
@@ -207,7 +207,7 @@ export default function PlateScanner({ onRead, onClose, state, pin }) {
           <button type="button" className="go" disabled={!ready || busy || Boolean(err)} onClick={read}>
             {busy ? 'Reading…' : err ? 'Camera unavailable' : ready ? 'Read plate' : 'Opening camera…'}
           </button>
-          <button type="button" className="ghost" onClick={onClose}>Type it instead</button>
+          <button type="button" className="ghost" onClick={onType || onClose}>Type it instead</button>
         </div>
         <label className="scan-auto">
           <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch {} }} />
