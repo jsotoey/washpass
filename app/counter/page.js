@@ -243,7 +243,7 @@ export default function Counter() {
       <header className="ct-bar">
         <div className="ct-brand"><i />WashPass <span>Counter</span></div>
         <div className="ct-bar-r">
-          <a className="ct-ghost" href="/queue" aria-label="Return keys">🔑 {(queue || []).filter((t) => !t.keys).length}</a>
+          {!day && <a className="ct-ghost" href="/queue" aria-label="Return keys">🔑 {(queue || []).filter((t) => !t.keys).length}</a>}
           <details className="ct-menu">
             <summary className="ct-ghost" aria-label="Menu">☰</summary>
             <div className="ct-menu-list">
@@ -257,7 +257,7 @@ export default function Counter() {
         </div>
       </header>
 
-      <div className="ct-main">
+      <div className={'ct-main' + (sel || results ? ' open' : '')}>
         {/* Left: scan / search and today's tickets */}
         <aside className="ct-left">
           <form className="ct-search" onSubmit={(e) => { e.preventDefault(); handle(q); }}>

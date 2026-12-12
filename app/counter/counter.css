@@ -97,3 +97,7 @@ textarea.ct-field { min-height: 90px; font-size: 16px; }
 .ct-menu-list a:active, .ct-menu-list button:active { background: #f1f4f7; }
 .ct-brand { white-space: nowrap; }
 @media (max-width: 760px) { .ct-bar-r a.ct-ghost { display: inline-flex; } }
+/* Narrow screens (Flex): an opened car covers the list like a sheet; the close button returns */
+@media (max-width: 760px) {
+  .ct-main.open .ct-right { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: #eef3f7; padding: calc(env(safe-area-inset-top) + 12px) 12px 24px; }
+}
