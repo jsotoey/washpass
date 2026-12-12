@@ -4,7 +4,9 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
-import { inCloverApp, payOnDevice, printOnDevice } from '../lib/native';
+import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, deviceRole, setDeviceRole } from '../lib/native';
+import { slipForDevice } from '../lib/slip';
+import { ticketCode, barcodeSvg } from '../lib/barcode';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
@@ -187,7 +189,13 @@ export default function Greeter() {
   const [tool, setTool] = useState(null); // cancel / change-plate sheet
   const [find, setFind] = useState(null); // search by email, phone or name
   const [onDev, setOnDev] = useState(false); // running inside the WashPass app on a Clover device
-  useEffect(() => { const d = inCloverApp(); setOnDev(d); if (d) document.body.classList.add('on-clover'); }, []);
+  useEffect(() => {
+    const d = inCloverApp(); setOnDev(d);
+    if (!d) return;
+    document.body.classList.add('on-clover');
+    // Sandra's device opens straight to the counter screen
+    if (deviceRole() === 'counter') window.location.replace('/counter?device=clover');
+  }, []);
   // Owner sees money and Settings; staff don't (the server enforces it too)
   const [role, setRole] = useState('owner');
   useEffect(() => { setRole(getRole()); }, []);
@@ -448,7 +456,8 @@ export default function Greeter() {
     // ticket finishes in the background (Clover re-checks every rule, ~5-8s).
     // If it fails, the car comes back on screen with the reason.
     const saved = { info, plate, pkg, size, payFull };
-    const body = JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size, mats });
+    const devPrint = onDev && onCloverDevice();
+    const body = JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size, mats, localPrint: devPrint });
     const care = info.careNote || null;
     const note = info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}`;
     setErr('');
@@ -470,7 +479,10 @@ export default function Greeter() {
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
       setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
-      setSlip({ plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note });
+      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note };
+      setSlip(newSlip);
+      // The device prints its own slip with the ticket barcode for the counter
+      if (devPrint && !printSlipOnDevice(slipForDevice(newSlip, biz))) setSent((x) => (x && x.id === sentId ? { ...x, state: 'noprint', printError: 'device printer' } : x));
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
@@ -680,6 +692,7 @@ export default function Greeter() {
                 onClick={() => setFind({ q: '', from: info && info.status === 'new' ? info.plate : null, results: null, busy: false, err: '' })}>
                 Find by email, phone or name
               </button>
+              {onDev && <button type="button" className="linkbtn" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use as counter</button>}
             </div>
             {(() => {
               const ready = tickets.filter((t) => t.paid && !t.keys).length;
@@ -1359,8 +1372,7 @@ export default function Greeter() {
         <button className="printfab" type="button"
           onClick={() => {
             if (!onDev) return window.print();
-            const tag = slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : slip.tag === 'MEMBERPAID' ? 'MEMBER EXTRA WASH' : 'PAID WASH';
-            setToast(printOnDevice([biz, fmt(slip.plate), slip.pkg, `${tag}  ${money(slip.due)}`, slip.note, slip.care ? `Car: ${slip.care}` : '', new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }), `Pay at the counter · plate ${slip.plate}`].filter(Boolean)) ? 'Slip sent to printer' : "Couldn't reach the printer");
+            setToast(printSlipOnDevice(slipForDevice(slip, biz)) ? 'Slip sent to printer' : "Couldn't reach the printer");
           }}
           title={onDev ? 'Print this ticket on the Clover printer' : 'Print this ticket on an AirPrint printer'}>
           Print slip · {fmt(slip.plate)}
@@ -1376,6 +1388,9 @@ export default function Greeter() {
           <div className="s-note">{slip.note}</div>
           {slip.care && <div className="s-note" style={{ fontWeight: 700 }}>Car: {slip.care}</div>}
           <div className="s-time">{new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</div>
+          {slip.orderId && ticketCode(slip.orderId) && (
+            <div className="s-bars" dangerouslySetInnerHTML={{ __html: barcodeSvg(ticketCode(slip.orderId), 44) + `<div class="s-code">${ticketCode(slip.orderId)}</div>` }} />
+          )}
           <div className="s-foot">Pay at the counter · plate {slip.plate}</div>
         </div>
       )}

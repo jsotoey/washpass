@@ -148,6 +148,41 @@ class CloverBridge(private val activity: MainActivity) {
         }
     }
 
+    /**
+     * Prints the ticket slip with its barcode, drawn here as one picture so the
+     * bars land on exact printer dots (2 dots per bar module on a 384-dot
+     * Flex printer). The page sends: lines [{t, size, bold}], bars "1010…",
+     * code "7…" (printed under the bars so it can be typed if a scan fails).
+     */
+    @JavascriptInterface
+    fun printSlip(json: String): Boolean {
+        val acct = account() ?: return false
+        return try {
+            val bmp = SlipImage.render(JSONObject(json))
+            val builderCls = Class.forName("com.clover.sdk.v1.printer.job.ImagePrintJob\$Builder")
+            val builder = builderCls.getConstructor().newInstance()
+            builderCls.getMethod("bitmap", android.graphics.Bitmap::class.java).invoke(builder, bmp)
+            val job = builderCls.getMethod("build").invoke(builder)
+            job.javaClass.getMethod("print", android.content.Context::class.java, Account::class.java).invoke(job, activity, acct)
+            true
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    /** Starts the device's built-in scanner (Flex camera, Mini/Duo scanner). Results arrive as the "scan" event. */
+    @JavascriptInterface
+    fun startScan(): Boolean = try {
+        val cls = Class.forName("com.clover.sdk.v3.scanner.BarcodeScanner")
+        val sc = cls.getConstructor(android.content.Context::class.java).newInstance(activity)
+        val extras = android.os.Bundle().apply {
+            putBoolean("com.clover.extra.LED_ON", false)
+            putBoolean("com.clover.extra.SCAN_QR_CODE", true)
+            putBoolean("com.clover.extra.SCAN_LINEAR", true)
+        }
+        cls.getMethod("startScan", android.os.Bundle::class.java).invoke(sc, extras) as? Boolean ?: true
+    } catch (e: Throwable) { false }
+
     fun close() {
         runCatching { connector?.javaClass?.getMethod("dispose")?.invoke(connector) }
         connector = null

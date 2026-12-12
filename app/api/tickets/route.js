@@ -27,7 +27,7 @@ export async function POST(req) {
     const body = await req.json();
     const plate = plateKey(body.plate, body.state);
     if (splitKey(plate).plate.length < 2) return ok({ error: 'Enter a plate' });
-    const args = { plate, packageName: body.packageName, payFull: Boolean(body.payFull), sizeId: body.sizeId || null, mats: Number(body.mats) || 0, anyDevice: body.anyDevice !== false && process.env.PRINT_TO_DEVICE_ONLY !== '1' };
+    const args = { plate, packageName: body.packageName, payFull: Boolean(body.payFull), sizeId: body.sizeId || null, mats: Number(body.mats) || 0, localPrint: Boolean(body.localPrint), anyDevice: body.anyDevice !== false && process.env.PRINT_TO_DEVICE_ONLY !== '1' };
     if (!clover.isLive()) return ok(demo.createTicket(args));
     const tk = await clover.createTicket(args);
     // Printing marks items "fired" and the Clover device then won't delete the

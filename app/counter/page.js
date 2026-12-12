@@ -1,0 +1,441 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { showPlate, plateKey } from '../../lib/plates';
+import { orderFromCode } from '../../lib/barcode';
+import { slipForDevice } from '../../lib/slip';
+import {
+  inCloverApp, onCloverDevice, payOnDevice, saveCardOnDevice, printSlipOnDevice,
+  startScanOnDevice, onScan, setDeviceRole,
+} from '../../lib/native';
+import './counter.css';
+
+// Sandra's screen at the counter. The customer hands over the paper slip:
+// she scans its barcode (or types the plate, a name or a phone number), sees
+// who it is and anything to mention, and takes payment on Clover's own screen.
+// Memberships start here too: one dip saves the card and starts monthly billing.
+
+const getPin = () => { try { return localStorage.getItem('wp_pin') || ''; } catch { return ''; } };
+const money = (c) => `$${((c || 0) / 100).toFixed(2)}`;
+const clock = (t) => (t ? new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) : '');
+const dayName = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+const looksLikePlate = (q) => /^[A-Z0-9]{2,8}(-[A-Z]{2})?$/i.test(q.replace(/\s+/g, ''));
+
+export default function Counter() {
+  const [pin, setPin] = useState(null); // null until read from storage
+  const [pinIn, setPinIn] = useState('');
+  const [onDev, setOnDev] = useState(false);
+  const [q, setQ] = useState('');
+  const [queue, setQueue] = useState([]);
+  const [results, setResults] = useState(null); // search results
+  const [sel, setSel] = useState(null); // { plate, orderId }
+  const [info, setInfo] = useState(null); // lookup for the plate
+  const [ticket, setTicket] = useState(null); // ticket detail
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [toast, setToast] = useState('');
+  const [join, setJoin] = useState(null); // { planId, name, phone, step }
+  const [note, setNote] = useState(null); // editing care note text
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const inputRef = useRef(null);
+  const selRef = useRef(null);
+  selRef.current = sel;
+
+  const api = useCallback(async (path, opts = {}) => {
+    const r = await fetch(path, { ...opts, cache: 'no-store', headers: { 'Content-Type': 'application/json', 'x-staff-pin': getPin(), ...(opts.headers || {}) } });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401) { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); throw new Error('Enter the staff PIN.'); }
+    if (!r.ok || d.error) throw new Error(d.error || `Error ${r.status}`);
+    return d;
+  }, []);
+
+  useEffect(() => {
+    setPin(getPin());
+    const d = inCloverApp();
+    setOnDev(d);
+    if (d) document.body.classList.add('on-clover');
+  }, []);
+
+  const say = (m) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? '' : t)), 3500); };
+  const focusInput = () => setTimeout(() => inputRef.current?.focus(), 50);
+
+  // Today's tickets, refreshed every 8 seconds
+  const loadQueue = useCallback(() => {
+    if (!getPin() && pin !== '') return;
+    api('/api/queue').then((d) => setQueue(d.tickets || d || [])).catch(() => {});
+  }, [api, pin]);
+  useEffect(() => {
+    if (pin === null || pin === '' && !getPin()) return undefined;
+    loadQueue();
+    const t = setInterval(loadQueue, 8000);
+    return () => clearInterval(t);
+  }, [pin, loadQueue]);
+
+  const clear = () => {
+    setSel(null); setInfo(null); setTicket(null); setResults(null); setJoin(null); setNote(null);
+    setConfirmCancel(false); setErr(''); setQ(''); focusInput();
+  };
+
+  // Open a car: its customer info, and today's ticket if there is one
+  const open = useCallback(async ({ plate, orderId }) => {
+    setErr(''); setResults(null); setJoin(null); setNote(null); setConfirmCancel(false);
+    setSel({ plate, orderId }); setInfo(null); setTicket(null); setBusy('open');
+    try {
+      let oid = orderId;
+      let tk = null;
+      if (oid) {
+        tk = await api(`/api/tickets/${oid}`);
+        plate = tk.plate;
+      } else {
+        // Today's newest unpaid ticket for this plate, else the newest one
+        const mine = (queue || []).filter((t) => t.plate === plate);
+        const pick = mine.find((t) => !t.paid) || mine[0];
+        if (pick) { oid = pick.id; tk = await api(`/api/tickets/${oid}`).catch(() => null); }
+      }
+      setSel({ plate, orderId: oid || null });
+      setTicket(tk);
+      const d = await api(`/api/lookup?plate=${encodeURIComponent(plate)}`);
+      if (selRef.current && selRef.current.plate !== plate) return; // something else was opened meanwhile
+      setInfo(d);
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  }, [api, queue]);
+
+  // One entry point for typed text, USB scanner text and the device scanner
+  const handle = useCallback(async (raw) => {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    const fromCode = orderFromCode(text);
+    if (fromCode) { setQ(''); return open({ orderId: fromCode }); }
+    if (looksLikePlate(text) && !/^\d{7,}$/.test(text)) {
+      setQ('');
+      return open({ plate: plateKey(text.replace(/\s+/g, '')) });
+    }
+    setBusy('search'); setErr(''); setSel(null); setInfo(null); setTicket(null);
+    try {
+      const d = await api(`/api/search?q=${encodeURIComponent(text)}`);
+      setResults(d.results || []);
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  }, [api, open]);
+
+  // Device scanner (built-in or USB through Clover)
+  useEffect(() => onScan((code) => handle(code)), [handle]);
+
+  // USB scanners that type like a keyboard: catch them even when the search
+  // box isn't focused (fast keys ending in Enter)
+  useEffect(() => {
+    let buf = ''; let last = 0;
+    const onKey = (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const now = Date.now();
+      if (now - last > 80) buf = '';
+      last = now;
+      if (e.key === 'Enter') { if (buf.length >= 6) handle(buf); buf = ''; return; }
+      if (e.key.length === 1) buf += e.key;
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handle]);
+
+  const refresh = async () => {
+    if (!sel) return;
+    await open({ plate: sel.plate, orderId: sel.orderId });
+    loadQueue();
+  };
+
+  // ---------- Actions ----------
+  const pay = async () => {
+    if (!ticket?.id) return;
+    if (!onDev) { say('Take payment on the Clover: Orders, then this plate.'); return; }
+    setBusy('pay'); setErr('');
+    const r = await payOnDevice(ticket.id);
+    setBusy('');
+    if (r && r.ok) { say(`${showPlate(ticket.plate)} paid`); loadQueue(); setTimeout(clear, 1200); }
+    else if (r && r.cancelled) say('Payment cancelled');
+    else setErr(r?.error || 'Payment did not go through.');
+  };
+
+  const startJoin = async () => {
+    const plan = (info?.plans || []).find((p) => p.id === join?.planId);
+    if (!plan) return;
+    if (!onDev || !onCloverDevice()) { setErr('Starting a membership needs the card reader on the Clover device.'); return; }
+    setJoin((j) => ({ ...j, step: 'dip' })); setErr('');
+    const card = await saveCardOnDevice();
+    if (!card?.ok || !card.token) { setJoin((j) => ({ ...j, step: 'pick' })); setErr(card?.error || 'Card not saved. Try again.'); return; }
+    setJoin((j) => ({ ...j, step: 'saving' }));
+    try {
+      const replace = ticket && !ticket.paid && ticket.id && ticket.tag !== 'MEMBER' ? ticket.id : null;
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token: card.token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, replaceOrderId: replace }) });
+      setJoin({ step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card, warn: r.subscriptionError || r.replaceError || null });
+      say(`${showPlate(sel.plate)} is now a member`);
+      await open({ plate: sel.plate, orderId: r.memberTicket?.orderId || null });
+      setJoin({ step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card, warn: r.subscriptionError || r.replaceError || null });
+      loadQueue();
+    } catch (e) { setJoin((j) => ({ ...j, step: 'pick' })); setErr(e.message); }
+  };
+
+  const updateCard = async () => {
+    if (!onDev || !onCloverDevice()) { setErr('Updating the card needs the card reader on the Clover device.'); return; }
+    setBusy('card'); setErr('');
+    const card = await saveCardOnDevice();
+    if (!card?.ok || !card.token) { setBusy(''); setErr(card?.error || 'Card not saved.'); return; }
+    try {
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'updateCardToken', token: card.token, plate: sel.plate }) });
+      if (r.info) setInfo(r.info);
+      say(r.restarted ? 'New card saved, membership back on' : 'New card saved');
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+
+  const cancelMembership = async () => {
+    setBusy('cancel'); setErr('');
+    try {
+      const d = await api('/api/membership', { method: 'POST', body: JSON.stringify({ plate: sel.plate, action: 'cancel' }) });
+      setInfo(d); setConfirmCancel(false); say('Membership cancelled. No more monthly charges.');
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+
+  const saveNote = async () => {
+    setBusy('note'); setErr('');
+    try {
+      await api('/api/notes', { method: 'POST', body: JSON.stringify({ plate: sel.plate, note }) });
+      setInfo((i) => (i ? { ...i, careNote: note || null } : i)); setNote(null); say('Note saved');
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+
+  const reprint = () => {
+    if (!ticket) return;
+    const slip = { orderId: ticket.id, plate: ticket.plate, pkg: ticket.lines.map((l) => l.name).join(', '), due: ticket.total ?? ticket.beforeTax, tag: ticket.tag, time: ticket.created, care: info?.careNote || null, note: '' };
+    say(printSlipOnDevice(slipForDevice(slip, 'Car Wash')) ? 'Slip sent to printer' : "Couldn't reach the printer");
+  };
+
+  // ---------- PIN ----------
+  if (pin === null) return null;
+  if (!pin) {
+    return (
+      <main className="ct-lock">
+        <form className="ct-card" onSubmit={(e) => { e.preventDefault(); try { localStorage.setItem('wp_pin', pinIn); } catch {} setPin(pinIn); }}>
+          <h1>Counter · Enter your PIN</h1>
+          <input className="ct-field" type="password" inputMode="numeric" autoFocus value={pinIn} onChange={(e) => setPinIn(e.target.value)} aria-label="Staff PIN" />
+          <button className="ct-go" type="submit" disabled={!pinIn}>Unlock</button>
+        </form>
+      </main>
+    );
+  }
+
+  const unpaid = (queue || []).filter((t) => !t.paid);
+  const paidList = (queue || []).filter((t) => t.paid).slice(0, 12);
+  const status = info?.status;
+  const m = info?.membership;
+  const L = info?.loyaltyWashes || 10;
+  const freeReady = status !== 'member' && (info?.punches || 0) >= L;
+  const due = ticket ? (ticket.total ?? ticket.beforeTax) : null;
+
+  return (
+    <div className="ct">
+      <header className="ct-bar">
+        <div className="ct-brand"><i />WashPass <span>Counter</span></div>
+        <div className="ct-bar-r">
+          {onDev && <button type="button" className="ct-ghost" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use as greeter</button>}
+          <a className="ct-ghost" href="/members">Members</a>
+          <button type="button" className="ct-ghost" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>Lock</button>
+        </div>
+      </header>
+
+      <div className="ct-main">
+        {/* Left: scan / search and today's tickets */}
+        <aside className="ct-left">
+          <form className="ct-search" onSubmit={(e) => { e.preventDefault(); handle(q); }}>
+            <input ref={inputRef} className="ct-field" autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+              placeholder="Scan slip, or plate / name / phone" aria-label="Scan or search" autoCapitalize="characters" autoComplete="off" />
+            <button className="ct-go" type="submit" disabled={!q.trim() || busy === 'search'}>{busy === 'search' ? '…' : 'Find'}</button>
+          </form>
+          {onDev && onCloverDevice() && (
+            <button type="button" className="ct-scan" onClick={() => { if (!startScanOnDevice()) say('Scanner not available on this device'); }}>Scan slip barcode</button>
+          )}
+
+          <h3 className="ct-h">Waiting to pay <b>{unpaid.length}</b></h3>
+          <div className="ct-list">
+            {unpaid.length === 0 && <p className="ct-empty">No unpaid tickets.</p>}
+            {unpaid.map((t) => (
+              <button type="button" key={t.id} className={`ct-row ${sel?.orderId === t.id ? 'on' : ''}`} onClick={() => open({ orderId: t.id })}>
+                <span className="ct-plate">{showPlate(t.plate)}</span>
+                <span className="ct-sub">{t.wash || '—'} · {clock(t.time)}{t.tag === 'MEMBER' ? ' · member' : ''}</span>
+              </button>
+            ))}
+          </div>
+          {paidList.length > 0 && (
+            <details className="ct-paid">
+              <summary>Paid today ({(queue || []).filter((t) => t.paid).length})</summary>
+              {paidList.map((t) => (
+                <button type="button" key={t.id} className="ct-row small" onClick={() => open({ orderId: t.id })}>
+                  <span className="ct-plate">{showPlate(t.plate)}</span><span className="ct-sub">{clock(t.paidTime)}</span>
+                </button>
+              ))}
+            </details>
+          )}
+        </aside>
+
+        {/* Right: the car */}
+        <section className="ct-right">
+          {err && <div className="ct-err" role="alert">{err}</div>}
+
+          {results && (
+            <div className="ct-card">
+              <h2>{results.length ? 'Pick the customer' : 'Nobody found'}</h2>
+              {results.map((r, i) => (
+                <div key={i} className="ct-result">
+                  <div><b>{r.name || 'No name'}</b> <span className="ct-sub">{[r.phone, r.email].filter(Boolean).join(' · ')}</span></div>
+                  <div className="ct-chips">
+                    <button type="button" className="ct-chip" onClick={() => open({ plate: r.plate })}>{showPlate(r.plate)}{r.membership?.planName ? ` · ${r.membership.planName}` : ''}</button>
+                  </div>
+                </div>
+              ))}
+              <button type="button" className="ct-ghost dark" onClick={clear}>Close</button>
+            </div>
+          )}
+
+          {!sel && !results && (
+            <div className="ct-idle">
+              <div className="ct-idle-big">Scan the slip</div>
+              <p>Or type the plate, a name or a phone number. Tap a car on the left to open it.</p>
+            </div>
+          )}
+
+          {sel && (
+            <div className="ct-car">
+              <div className="ct-head">
+                <div>
+                  <div className="ct-bigplate">{showPlate(sel.plate)}</div>
+                  <div className="ct-sub">{info?.customer?.name || (info ? 'No name on file' : busy === 'open' ? 'Loading…' : '')}{info?.customer?.phone ? ` · ${info.customer.phone}` : ''}</div>
+                </div>
+                <div className="ct-badges">
+                  {status === 'member' && <span className="ct-badge ok">Member · {m?.planName}</span>}
+                  {status === 'payfail' && <span className="ct-badge bad">Card declined</span>}
+                  {status === 'regular' && m?.cancelled && <span className="ct-badge">Cancelled {dayName(m.ended)}</span>}
+                  {(status === 'regular' && !m?.cancelled || status === 'new') && <span className="ct-badge">Not a member</span>}
+                  {status === 'unknown' && <span className="ct-badge bad">Couldn't check membership</span>}
+                </div>
+                <button type="button" className="ct-x" onClick={clear} aria-label="Close">✕</button>
+              </div>
+
+              {/* Things to say or know, in order of importance */}
+              {info && (
+                <div className="ct-mention">
+                  {status === 'payfail' && <p className="bad"><b>Monthly charge was declined.</b> Ask for a new card, then tap Update card. Their membership turns back on.</p>}
+                  {info.memberWashUsed && <p className="bad"><b>Already used today's member wash</b> ({info.memberWashesToday}/{info.dailyLimit}). This one is at the regular price.</p>}
+                  {freeReady && <p className="good"><b>Free wash earned!</b> {info.punches} of {L} washes. Tell them it's on the house.</p>}
+                  {info.careNote && <p className="note"><b>Note:</b> {info.careNote}</p>}
+                  {status !== 'member' && status !== 'payfail' && info.history?.pitch && (
+                    <p className="pitch"><b>Membership pitch:</b> about {money(info.history.pitch.monthlySpend)} a month on washes. {info.history.pitch.planName} is {money(info.history.pitch.amount)}/month{info.history.pitch.saves > 0 ? `, saves ${money(info.history.pitch.saves)}` : ''}.</p>
+                  )}
+                  {status !== 'member' && !freeReady && <p className="muted">Loyalty: {info.punches || 0} of {L}{info.pendingPunches ? ` (+${info.pendingPunches} today)` : ''}</p>}
+                  {status === 'member' && m?.nextCharge && <p className="muted">Next charge {money(m.amount)} on {dayName(m.nextCharge)} · member since {dayName(m.since)}</p>}
+                </div>
+              )}
+
+              {/* Today's ticket */}
+              {ticket ? (
+                <div className="ct-ticket">
+                  <div className="ct-ticket-h">
+                    <span>Ticket · {clock(ticket.created)}</span>
+                    <span className={`ct-paidtag ${ticket.paid ? 'ok' : ''}`}>{ticket.paid ? 'Paid' : 'Not paid'}</span>
+                  </div>
+                  {ticket.lines.map((l, i) => <div key={i} className="ct-line"><span>{l.name}</span><span>{money(l.price * l.qty)}</span></div>)}
+                  {ticket.discounts.map((d, i) => <div key={`d${i}`} className="ct-line disc"><span>{d.name}</span><span>{d.amount != null ? `−${money(Math.abs(d.amount))}` : `−${d.percentage}%`}</span></div>)}
+                  <div className="ct-line total"><span>{ticket.total != null ? 'Total' : 'Before tax'}</span><span>{money(due)}</span></div>
+                  {ticket.paid && ticket.payments.map((p, i) => <div key={`p${i}`} className="ct-sub">{p.tender}{p.card ? ` · ${p.card}` : ''} · {money(p.amount)}</div>)}
+                </div>
+              ) : info && <div className="ct-ticket empty">No ticket today for this car.</div>}
+
+              {/* Actions */}
+              {info && !join && note === null && !confirmCancel && (
+                <div className="ct-actions">
+                  {ticket && !ticket.paid && (
+                    <button type="button" className="ct-pay" onClick={pay} disabled={busy === 'pay'}>
+                      {busy === 'pay' ? 'On the card screen…' : onDev ? `Pay ${money(due)}` : `Pay ${money(due)} in Clover Orders`}
+                    </button>
+                  )}
+                  {(status === 'new' || status === 'regular') && (info.plans || []).length > 0 && (
+                    <button type="button" className="ct-join" onClick={() => setJoin({ step: 'pick', planId: info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null, name: info.customer?.name || '', phone: info.customer?.phone || '' })}>
+                      Start membership
+                    </button>
+                  )}
+                  <div className="ct-row2">
+                    {(status === 'payfail' || status === 'member') && <button type="button" className="ct-ghost dark" onClick={updateCard} disabled={busy === 'card'}>{busy === 'card' ? 'Dip the new card…' : 'Update card'}</button>}
+                    <button type="button" className="ct-ghost dark" onClick={() => setNote(info.careNote || '')}>{info.careNote ? 'Edit note' : 'Add note'}</button>
+                    {onDev && onCloverDevice() && ticket && <button type="button" className="ct-ghost dark" onClick={reprint}>Reprint slip</button>}
+                    {(status === 'member' || status === 'payfail') && <button type="button" className="ct-ghost dark danger" onClick={() => setConfirmCancel(true)}>Cancel membership</button>}
+                    <button type="button" className="ct-ghost dark" onClick={refresh}>Refresh</button>
+                  </div>
+                </div>
+              )}
+
+              {/* Start membership */}
+              {join && join.step !== 'done' && (
+                <div className="ct-join-box">
+                  <h3>Start membership · {showPlate(sel.plate)}</h3>
+                  <div className="ct-plans">
+                    {(info?.plans || []).map((p) => (
+                      <button type="button" key={p.id} className={`ct-plan ${join.planId === p.id ? 'on' : ''}`} onClick={() => setJoin((j) => ({ ...j, planId: p.id }))} disabled={join.step !== 'pick'}>
+                        <b>{p.name}</b><span>{money(p.amount)}/mo</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="ct-two">
+                    <input className="ct-field" placeholder="Name (optional)" value={join.name} onChange={(e) => setJoin((j) => ({ ...j, name: e.target.value }))} disabled={join.step !== 'pick'} />
+                    <input className="ct-field" placeholder="Phone (optional)" inputMode="tel" value={join.phone} onChange={(e) => setJoin((j) => ({ ...j, phone: e.target.value }))} disabled={join.step !== 'pick'} />
+                  </div>
+                  {join.planId && (() => {
+                    const p = info.plans.find((x) => x.id === join.planId);
+                    const day = new Date().getDate();
+                    return (
+                      <p className="ct-terms">
+                        Read to the customer: <b>{money(p.amount)} today, then {money(p.amount)} every month around the {day}{[, 'st', 'nd', 'rd'][day % 10 > 3 || Math.floor(day / 10) === 1 ? 0 : day % 10] || 'th'} until you cancel.</b> Cancel anytime at the counter.
+                        {ticket && !ticket.paid && ticket.tag !== 'MEMBER' ? ' Today\'s wash is included, so this ticket becomes a member wash.' : ''}
+                      </p>
+                    );
+                  })()}
+                  <div className="ct-row2">
+                    <button type="button" className="ct-ghost dark" onClick={() => setJoin(null)} disabled={join.step !== 'pick'}>Back</button>
+                    <button type="button" className="ct-join" onClick={startJoin} disabled={!join.planId || join.step !== 'pick'}>
+                      {join.step === 'dip' ? 'Dip or tap card on the device…' : join.step === 'saving' ? 'Starting membership…' : 'Agreed · Dip card'}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {join && join.step === 'done' && (
+                <div className="ct-done">
+                  <b>Member: {join.plan}</b> · {money(join.amount)} charged{join.card ? ` on ${join.card}` : ''}. Next charge {dayName(join.nextCharge)}.
+                  {join.warn && <div className="ct-sub">Check in Clover: {join.warn}</div>}
+                  <button type="button" className="ct-ghost dark" onClick={() => setJoin(null)}>OK</button>
+                </div>
+              )}
+
+              {note !== null && (
+                <div className="ct-join-box">
+                  <h3>Note for {showPlate(sel.plate)}</h3>
+                  <textarea className="ct-field" rows={3} maxLength={140} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Extra attention on the console. Don't open the trunk." autoFocus />
+                  <div className="ct-row2">
+                    <button type="button" className="ct-ghost dark" onClick={() => setNote(null)}>Back</button>
+                    <button type="button" className="ct-join" onClick={saveNote} disabled={busy === 'note'}>Save note</button>
+                  </div>
+                </div>
+              )}
+
+              {confirmCancel && (
+                <div className="ct-join-box">
+                  <h3>Cancel {m?.planName} for {showPlate(sel.plate)}?</h3>
+                  <p>No more monthly charges. Already-paid time isn't refunded here.</p>
+                  <div className="ct-row2">
+                    <button type="button" className="ct-ghost dark" onClick={() => setConfirmCancel(false)}>Keep it</button>
+                    <button type="button" className="ct-ghost dark danger" onClick={cancelMembership} disabled={busy === 'cancel'}>Yes, cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+      {toast && <div className="ct-toast" role="status">{toast}</div>}
+    </div>
+  );
+}

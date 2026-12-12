@@ -1,6 +1,7 @@
 import { ok, fail, staffOnly } from '../../../lib/api';
-import { getPlans, join, normPlate } from '../../../lib/clover';
+import { getPlans, join, normPlate, updateCard, deleteTicket, joinTicket, lookup } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
+import { plateKey } from '../../../lib/plates';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -30,10 +31,26 @@ export async function POST(req) {
     // From the WashPass app on a Clover device: the card was already saved on
     // the device itself, so only the token arrives here
     if (b.action === 'joinToken') {
-      const plate = normPlate(b.plate);
+      const plate = plateKey(b.plate);
       if (!plate || !b.token || !b.planId) return ok({ error: 'Missing plate, plan or card.' });
-      const r = await join({ token: b.token, plate, planId: b.planId, name: 'Member', counter: true });
+      const r = await join({ token: b.token, plate, planId: b.planId, name: b.name || 'Member', phone: b.phone || undefined, email: b.email || undefined, counter: true });
+      // Joining while paying for today's wash: the first month covers today,
+      // so swap the unpaid regular ticket for a member ticket ($0)
+      if (b.replaceOrderId) {
+        try {
+          await deleteTicket(b.replaceOrderId);
+          const tk = await joinTicket(plate, r.plan);
+          r.memberTicket = tk ? { orderId: tk.orderId, due: tk.due } : null;
+        } catch (e) { r.replaceError = e.message; }
+      }
       return ok(r);
+    }
+    // Member's card declined or they want a different card: dipped on the device
+    if (b.action === 'updateCardToken') {
+      const plate = plateKey(b.plate);
+      if (!plate || !b.token) return ok({ error: 'Missing plate or card.' });
+      const r = await updateCard({ token: b.token, plate, email: b.email });
+      return ok({ ...r, info: await lookup(plate).catch(() => null) });
     }
     serial = b.serial;
     if (!serial) return ok({ error: 'Pick a device.' });
@@ -43,7 +60,7 @@ export async function POST(req) {
       return ok({ saved: Boolean(v.token), ecommReady: v.token.startsWith('clv_'), brand: v.brand, last4: v.last4, fields: v.fields });
     }
     if (b.action === 'join') {
-      const plate = normPlate(b.plate);
+      const plate = plateKey(b.plate);
       if (!plate) return ok({ error: 'Enter the plate.' });
       const v = await vaultCard(serial);
       if (!v.token) return ok({ error: 'The device did not return a card.', fields: v.fields });

@@ -2,7 +2,10 @@ package com.getfixro.washpass
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.webkit.PermissionRequest
@@ -27,6 +30,18 @@ class MainActivity : AppCompatActivity() {
         private set
     private lateinit var bridge: CloverBridge
     private var pendingCamera: PermissionRequest? = null
+
+    // Clover sends every barcode scan (built-in scanner or a USB scanner) as a broadcast
+    private val scanReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            val code = intent.getStringExtra("Barcode") ?: runCatching {
+                val cls = Class.forName("com.clover.sdk.v3.scanner.BarcodeResult")
+                val r = cls.getConstructor(Intent::class.java).newInstance(intent)
+                cls.getMethod("getBarcode").invoke(r) as? String
+            }.getOrNull() ?: return
+            toPage("scan", org.json.JSONObject().put("code", code).toString())
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,6 +112,18 @@ class MainActivity : AppCompatActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == CloverBridge.REQ_PAY) bridge.onPayResult(resultCode, data)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val f = IntentFilter("com.clover.BarcodeBroadcast")
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(scanReceiver, f, Context.RECEIVER_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(scanReceiver, f)
+    }
+
+    override fun onPause() {
+        runCatching { unregisterReceiver(scanReceiver) }
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
