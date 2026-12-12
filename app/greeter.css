@@ -430,7 +430,9 @@ button.danger { width: 100%; padding: 14px; border-radius: 14px; border: 0; back
 @media (max-width: 480px) { .under-plate { flex-direction: column; align-items: stretch; } .keysbtn.keys-sm { width: 100%; } }
 
 /* Inside the WashPass app on a Clover Flex / Mini (720px-wide screens) */
-body.on-clover .bar { padding: 8px 12px; gap: 8px; }
+body.on-clover .bar { padding: calc(env(safe-area-inset-top) + 6px) 12px 8px !important; gap: 8px; }
+body.on-clover .plate-links { gap: 2px 16px; }
+body.on-clover .plate-links .linkbtn { min-height: 0; padding: 4px 0; }
 body.on-clover .brand { font-size: 19px; gap: 8px; }
 body.on-clover .brand i { width: 20px; height: 20px; border-radius: 6px; }
 body.on-clover .wx-more { display: none; }

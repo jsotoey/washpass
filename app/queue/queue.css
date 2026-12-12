@@ -30,3 +30,4 @@
 .q-paid { justify-self: start; background: #e9f6c8; color: #3c5a0a; font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 999px; margin-top: 4px; }
 .q-done-tag { font-size: 13px; color: #8ea3b7; }
 @media (max-width: 600px) { .q-bar h1 { font-size: 24px; } .q-plate { font-size: 46px; } }
+@media (max-width: 600px) { .q-bar h1 { white-space: nowrap; } .q-sound { white-space: nowrap; padding: 6px 12px; font-size: 14px; } .q-brand { white-space: nowrap; } }
