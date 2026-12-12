@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
-import { inCloverApp, payOnDevice } from '../lib/native';
+import { inCloverApp, payOnDevice, printOnDevice } from '../lib/native';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
 const fmt = (p) => showPlate(p);
@@ -186,6 +186,8 @@ export default function Greeter() {
   const [detail, setDetail] = useState(null); // ticket detail sheet
   const [tool, setTool] = useState(null); // cancel / change-plate sheet
   const [find, setFind] = useState(null); // search by email, phone or name
+  const [onDev, setOnDev] = useState(false); // running inside the WashPass app on a Clover device
+  useEffect(() => { const d = inCloverApp(); setOnDev(d); if (d) document.body.classList.add('on-clover'); }, []);
   // Owner sees money and Settings; staff don't (the server enforces it too)
   const [role, setRole] = useState('owner');
   useEffect(() => { setRole(getRole()); }, []);
@@ -672,7 +674,7 @@ export default function Greeter() {
           <div className="under-plate">
             <div className="plate-links">
               {touch && (usePad
-                ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Show keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>Use iPad keyboard</button></>
+                ? <>{!kpOpen && <button type="button" className="linkbtn" onClick={() => setKpOpen(true)}>Show keypad</button>}<button type="button" className="linkbtn" onClick={() => setKb(true)}>{onDev ? 'Use device keyboard' : 'Use iPad keyboard'}</button></>
                 : <button type="button" className="linkbtn" onClick={() => setKb(false)}>Use plate keypad</button>)}
               <button type="button" className="linkbtn"
                 onClick={() => setFind({ q: '', from: info && info.status === 'new' ? info.plate : null, results: null, busy: false, err: '' })}>
@@ -1353,8 +1355,14 @@ export default function Greeter() {
         </div>
       )}
       {toast && <div className="toast" role="status">{toast}</div>}
-      {slip && (
-        <button className="printfab" type="button" onClick={() => window.print()} title="Print this ticket on an AirPrint printer">
+      {slip && !detail && !join && !tool && !find && (
+        <button className="printfab" type="button"
+          onClick={() => {
+            if (!onDev) return window.print();
+            const tag = slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : slip.tag === 'MEMBERPAID' ? 'MEMBER EXTRA WASH' : 'PAID WASH';
+            setToast(printOnDevice([biz, fmt(slip.plate), slip.pkg, `${tag}  ${money(slip.due)}`, slip.note, slip.care ? `Car: ${slip.care}` : '', new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }), `Pay at the counter · plate ${slip.plate}`].filter(Boolean)) ? 'Slip sent to printer' : "Couldn't reach the printer");
+          }}
+          title={onDev ? 'Print this ticket on the Clover printer' : 'Print this ticket on an AirPrint printer'}>
           Print slip · {fmt(slip.plate)}
         </button>
       )}

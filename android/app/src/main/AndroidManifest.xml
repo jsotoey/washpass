@@ -9,7 +9,7 @@
 
     <application
         android:label="WashPass"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@style/WashPassTheme"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
