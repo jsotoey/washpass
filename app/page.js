@@ -707,12 +707,14 @@ export default function Greeter() {
               const members = tickets.filter((t) => t.tag === 'MEMBER').length;
               const counter = tickets.filter((t) => !t.paid && t.tag !== 'MEMBER' && t.total !== 0).length;
               return (
+                <>
                 <button type="button" className="home-nums" onClick={() => { window.history.replaceState(null, '', '/?view=reports'); setReports(true); setDay(''); }} aria-label="Today's cars, past days and reports">
                   <div><b>{cars}</b><small>cars today</small></div>
                   <div><b>{members}</b><small>members</small></div>
                   <div className={counter ? 'warn' : ''}><b>{counter}</b><small>at the counter</small></div>
                 </button>
                 <button type="button" className="home-past" onClick={() => { window.history.replaceState(null, '', '/?view=reports'); setReports(true); setDay(''); }}>📅 Past days ›</button>
+                </>
               );
             })()}
             {err && <div className="err">{err}</div>}
