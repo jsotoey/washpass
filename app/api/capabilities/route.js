@@ -1,11 +1,14 @@
 import { platform, isLive } from '../../../lib/clover';
 import { ping as storePing } from '../../../lib/store';
+import { staffOnly } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
 
 // Read-only check of what the merchant's Clover account supports.
 // Returns yes/no flags and device models only: no keys, ids or account numbers.
-export async function GET() {
+export async function GET(req) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
   const store = await storePing();
   if (!isLive()) return Response.json({ live: false, store });
   const out = { live: true, store };
