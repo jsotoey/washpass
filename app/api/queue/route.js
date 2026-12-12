@@ -8,7 +8,7 @@ export async function GET(req) {
   const denied = staffOnly(req);
   if (denied) return denied;
   if (!clover.isLive()) return ok({ tickets: [] });
-  try { return ok({ tickets: await clover.queueTickets() }); } catch (e) { return fail(e); }
+  try { return ok({ tickets: await clover.queueTickets(new URL(req.url).searchParams.get('day')) }); } catch (e) { return fail(e); }
 }
 
 // Mark keys returned (or undo)

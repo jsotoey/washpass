@@ -1,0 +1,35 @@
+'use client';
+// Pick which business day's tickets to show: ‹ date › and a Today button.
+// value is 'YYYY-MM-DD' (New York) or '' for today.
+
+export const todayNY = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+export const shiftDay = (day, n) => {
+  const [y, m, d] = (day || todayNY()).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return t.toISOString().slice(0, 10);
+};
+export const dayLabel = (day) => {
+  if (!day || day === todayNY()) return 'Today';
+  if (day === shiftDay(todayNY(), -1)) return 'Yesterday';
+  return new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+};
+
+export default function DayPicker({ value, onChange, dark = false }) {
+  const today = todayNY();
+  const cur = value || today;
+  const isToday = cur === today;
+  const set = (d) => onChange(d >= today ? '' : d);
+  const btn = { minHeight: 44, minWidth: 44, padding: '0 12px', borderRadius: 12, border: `1px solid ${dark ? '#ffffff40' : '#c9d4df'}`, background: dark ? 'transparent' : '#fff', color: dark ? '#fff' : '#0b2034', fontWeight: 700, fontSize: 18 };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      <button type="button" style={btn} onClick={() => set(shiftDay(cur, -1))} aria-label="Day before">‹</button>
+      <label style={{ position: 'relative', display: 'inline-flex' }}>
+        <span style={{ ...btn, display: 'inline-flex', alignItems: 'center', fontSize: 16 }}>{dayLabel(cur)}</span>
+        <input type="date" value={cur} max={today} onChange={(e) => e.target.value && set(e.target.value)}
+          aria-label="Pick a day" style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', cursor: 'pointer' }} />
+      </label>
+      <button type="button" style={{ ...btn, opacity: isToday ? 0.35 : 1 }} disabled={isToday} onClick={() => set(shiftDay(cur, 1))} aria-label="Next day">›</button>
+      {!isToday && <button type="button" style={{ ...btn, fontSize: 15 }} onClick={() => onChange('')}>Today</button>}
+    </div>
+  );
+}

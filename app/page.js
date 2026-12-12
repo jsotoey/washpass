@@ -6,6 +6,7 @@ import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
 import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
+import DayPicker, { dayLabel } from './DayPicker';
 import { ticketCode, barcodeSvg } from '../lib/barcode';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -272,9 +273,18 @@ export default function Greeter() {
     toastTimer.current = setTimeout(() => setToast(''), 8000);
   };
 
+  const [day, setDay] = useState(''); // '' = today; else a past business day
+  const dayRef = useRef('');
+  dayRef.current = day;
   const loadTickets = useCallback(async () => {
-    try { const d = await api('/api/tickets'); setTickets(d.tickets); setLive(d.live); } catch {}
+    const want = dayRef.current;
+    try {
+      const d = await api(`/api/tickets${want ? `?day=${want}` : ''}`);
+      if (dayRef.current !== want) return; // switched days while loading
+      setTickets(d.tickets); setLive(d.live);
+    } catch {}
   }, [api]);
+  useEffect(() => { setTickets([]); loadTickets(); }, [day, loadTickets]);
 
   // Coming back from an in-person sign-up or card update: look the plate up again
   useEffect(() => {
@@ -938,14 +948,27 @@ export default function Greeter() {
         )}
 
         <section className="card" style={{ gridColumn: '1 / -1' }}>
-          <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Today in Clover</h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+            <h2 className="cond" style={{ margin: 0, fontSize: 24 }}>{day ? `${dayLabel(day)} in Clover` : 'Today in Clover'}</h2>
+            <DayPicker value={day} onChange={setDay} />
+          </div>
+          {tickets.length > 0 && (() => {
+            const paidSum = tickets.filter((t) => t.paid).reduce((a, t) => a + (t.total || 0), 0);
+            const open = tickets.filter((t) => !t.paid && t.tag !== 'MEMBER' && t.total !== 0);
+            return (
+              <p className="lbl" style={{ margin: '0 0 6px' }}>
+                {tickets.length} car{tickets.length === 1 ? '' : 's'} · {money(paidSum)} paid · {tickets.filter((t) => t.tag === 'MEMBER').length} member washes
+                {open.length ? <b style={{ color: 'var(--bad)' }}> · {open.length} not paid</b> : null}
+              </p>
+            );
+          })()}
           {(() => {
             const members = tickets.filter((t) => t.tag === 'MEMBER');
             return (
               <details className="fold">
-                <summary>Members checked in today <b>{new Set(members.map((t) => t.plate)).size}</b></summary>
+                <summary>Members checked in {day ? '' : 'today '}<b>{new Set(members.map((t) => t.plate)).size}</b></summary>
                 <div className="list" style={{ marginTop: 8 }}>
-                  {members.length === 0 && <p className="lbl">No members yet today.</p>}
+                  {members.length === 0 && <p className="lbl">{day ? 'No members that day.' : 'No members yet today.'}</p>}
                   {members.map((t) => (
                     <div className="trow" key={`m${t.id}`} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                       <span className="p">{fmt(t.plate)}</span>
@@ -958,9 +981,9 @@ export default function Greeter() {
             );
           })()}
           <details className="fold" open>
-            <summary>All tickets today <b>{tickets.length}</b></summary>
+            <summary>{day ? 'All tickets' : 'All tickets today'} <b>{tickets.length}</b></summary>
           <div className="list" style={{ marginTop: 8 }}>
-            {tickets.length === 0 && <p className="lbl">No tickets yet today.</p>}
+            {tickets.length === 0 && <p className="lbl">{day ? 'No tickets that day.' : 'No tickets yet today.'}</p>}
             {tickets.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>

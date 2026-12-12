@@ -7,6 +7,7 @@ import {
   inCloverApp, onCloverDevice, payOnDevice, saveCardOnDevice, printSlipOnDevice,
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
+import DayPicker, { dayLabel } from '../DayPicker';
 import './counter.css';
 
 // Sandra's screen at the counter. The customer hands over the paper slip:
@@ -26,6 +27,9 @@ export default function Counter() {
   const [onDev, setOnDev] = useState(false);
   const [q, setQ] = useState('');
   const [queue, setQueue] = useState([]);
+  const [day, setDay] = useState(''); // '' = today
+  const dayRef = useRef('');
+  dayRef.current = day;
   const [results, setResults] = useState(null); // search results
   const [sel, setSel] = useState(null); // { plate, orderId }
   const [info, setInfo] = useState(null); // lookup for the plate
@@ -60,15 +64,20 @@ export default function Counter() {
 
   // Today's tickets, refreshed every 8 seconds
   const loadQueue = useCallback(() => {
-    if (!getPin() && pin !== '') return;
-    api('/api/queue').then((d) => setQueue(d.tickets || d || [])).catch(() => {});
-  }, [api, pin]);
+    if (!getPin()) return;
+    const want = dayRef.current;
+    api(`/api/queue${want ? `?day=${want}` : ''}`)
+      .then((d) => { if (dayRef.current === want) setQueue(d.tickets || []); })
+      .catch(() => {});
+  }, [api]);
   useEffect(() => {
-    if (pin === null || pin === '' && !getPin()) return undefined;
+    if (!pin) return undefined;
+    setQueue([]);
     loadQueue();
-    const t = setInterval(loadQueue, 8000);
+    // Today refreshes every 8 seconds; a past day doesn't change much
+    const t = setInterval(loadQueue, day ? 60000 : 8000);
     return () => clearInterval(t);
-  }, [pin, loadQueue]);
+  }, [pin, day, loadQueue]);
 
   const clear = () => {
     setSel(null); setInfo(null); setTicket(null); setResults(null); setJoin(null); setNote(null);
@@ -222,7 +231,7 @@ export default function Counter() {
   }
 
   const unpaid = (queue || []).filter((t) => !t.paid);
-  const paidList = (queue || []).filter((t) => t.paid).slice(0, 12);
+  const paidList = (queue || []).filter((t) => t.paid).slice(0, day ? 500 : 12);
   const status = info?.status;
   const m = info?.membership;
   const L = info?.loyaltyWashes || 10;
@@ -252,22 +261,28 @@ export default function Counter() {
             <button type="button" className="ct-scan" onClick={() => { if (!startScanOnDevice()) say('Scanner not available on this device'); }}>Scan slip barcode</button>
           )}
 
-          <h3 className="ct-h">Waiting to pay <b>{unpaid.length}</b></h3>
+          <div className="ct-day"><DayPicker value={day} onChange={(d) => { setDay(d); }} /></div>
+          {day && queue.length > 0 && (
+            <p className="ct-sum">
+              {queue.length} cars · {money(queue.filter((t) => t.paid).reduce((a, t) => a + (t.total || 0), 0))} paid · {queue.filter((t) => t.tag === 'MEMBER').length} member washes
+            </p>
+          )}
+          <h3 className="ct-h">{day ? `Not paid · ${dayLabel(day)}` : 'Waiting to pay'} <b>{unpaid.length}</b></h3>
           <div className="ct-list">
-            {unpaid.length === 0 && <p className="ct-empty">No unpaid tickets.</p>}
+            {unpaid.length === 0 && <p className="ct-empty">{day ? 'Everything that day was paid.' : 'No unpaid tickets.'}</p>}
             {unpaid.map((t) => (
               <button type="button" key={t.id} className={`ct-row ${sel?.orderId === t.id ? 'on' : ''}`} onClick={() => open({ orderId: t.id })}>
                 <span className="ct-plate">{showPlate(t.plate)}</span>
-                <span className="ct-sub">{t.wash || '—'} · {clock(t.time)}{t.tag === 'MEMBER' ? ' · member' : ''}</span>
+                <span className="ct-sub">{t.wash || '—'} · {clock(t.time)}{t.tag === 'MEMBER' ? ' · member' : t.total ? ` · ${money(t.total)}` : ''}</span>
               </button>
             ))}
           </div>
           {paidList.length > 0 && (
-            <details className="ct-paid">
-              <summary>Paid today ({(queue || []).filter((t) => t.paid).length})</summary>
+            <details className="ct-paid" open={Boolean(day)}>
+              <summary>{day ? 'Paid' : 'Paid today'} ({(queue || []).filter((t) => t.paid).length})</summary>
               {paidList.map((t) => (
                 <button type="button" key={t.id} className="ct-row small" onClick={() => open({ orderId: t.id })}>
-                  <span className="ct-plate">{showPlate(t.plate)}</span><span className="ct-sub">{clock(t.paidTime)}</span>
+                  <span className="ct-plate">{showPlate(t.plate)}</span><span className="ct-sub">{t.tag === 'MEMBER' ? 'member' : money(t.total)} · {clock(t.time)}</span>
                 </button>
               ))}
             </details>

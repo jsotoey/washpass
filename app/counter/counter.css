@@ -87,3 +87,5 @@ textarea.ct-field { min-height: 90px; font-size: 16px; }
   .ct-two { grid-template-columns: 1fr; }
   .ct-bar-r a { display: none; }
 }
+.ct-day { margin-top: 10px; }
+.ct-sum { margin: 8px 2px 0; color: #5b6b7c; font-size: 14px; }
