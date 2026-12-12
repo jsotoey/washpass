@@ -30,7 +30,7 @@ export async function GET(req) {
     try { return ok(await clover.joinWatch(plateKey(watch))); } catch (e) { return fail(e); }
   }
   try {
-    const plans = clover.isLive() ? await clover.getPlans() : demo.getPlans();
+    const plans = clover.offered(clover.isLive() ? await clover.getPlans() : demo.getPlans());
     const c = clover.cfg();
     return ok({
       plans,

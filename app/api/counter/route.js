@@ -1,5 +1,5 @@
 import { ok, fail, staffOnly } from '../../../lib/api';
-import { getPlans, join, normPlate, updateCard, deleteTicket, joinTicket, lookup } from '../../../lib/clover';
+import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, lookup } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
 import { plateKey } from '../../../lib/plates';
 
@@ -16,7 +16,7 @@ export async function GET(req) {
       try { await ping(d.serial); return { ...d, online: true }; }
       catch (e) { return { ...d, online: false, why: `${e.status || ''} ${String(e.message).slice(0, 160)}` }; }
     }));
-    return ok({ devices: checked, plans });
+    return ok({ devices: checked, plans: offered(plans) });
   } catch (e) { return fail(e); }
 }
 

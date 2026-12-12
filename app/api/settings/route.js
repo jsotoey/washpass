@@ -9,7 +9,7 @@ export async function GET(req) {
   if (denied) return denied;
   try {
     const [s, plans] = await Promise.all([clover.loadSettings(true), clover.getPlans().catch(() => [])]);
-    return ok({ settings: s, plans: plans.map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), owner: isOwner(req) });
+    return ok({ settings: s, plans: clover.offered(plans).map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), owner: isOwner(req) });
   } catch (e) { return fail(e); }
 }
 
