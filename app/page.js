@@ -1294,8 +1294,8 @@ export default function Greeter() {
                   {!detail.paid && !(detail.payments || []).length && detail.tag && (
                     <section className="ds-card ds-fix">
                       <div className="ds-title">Made a mistake?</div>
-                      <button className="go" type="button" style={{ width: '100%' }} disabled={detail.busy} onClick={() => fixTicket(detail, 'change')}>Change wash, size or mats</button>
-                      <button className={detail.confirmDel ? 'danger' : 'ghost'} type="button" style={{ width: '100%', marginTop: 8 }} disabled={detail.busy}
+                      <button className="ghost" type="button" style={{ width: '100%' }} disabled={detail.busy} onClick={() => fixTicket(detail, 'change')}>Change wash, size or mats</button>
+                      <button className={detail.confirmDel ? 'danger' : 'ghost'} type="button" style={{ width: '100%', marginTop: 8, ...(detail.confirmDel ? {} : { color: '#b42318', borderColor: '#f1b8b2' }) }} disabled={detail.busy}
                         onClick={() => (detail.confirmDel ? fixTicket(detail, 'delete') : setDetail((x) => ({ ...x, confirmDel: true })))}>
                         {detail.busy ? 'Working…' : detail.confirmDel ? `Tap again to delete ${fmt(detail.plate)}'s ticket` : 'Delete this ticket'}
                       </button>
