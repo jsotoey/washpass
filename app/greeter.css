@@ -444,3 +444,35 @@ body.on-clover { padding-bottom: 72px; }
 .glance-nums div.warn { background: #fff1e0; }
 .glance-nums div.warn b { color: #b45309; }
 .glance-head { align-items: center; }
+
+/* ---- Speed layout (Dec 2026): scan-first home, icon header ---- */
+.bar { align-items: center; }
+.bar-r { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.hbtn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 40px; min-width: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid #ffffff38; background: transparent; color: #fff; font-weight: 600; font-size: 16px; text-decoration: none; list-style: none; cursor: pointer; }
+.hbtn::-webkit-details-marker { display: none; }
+.hbtn.keys.has { background: #ffb547; color: #3d2400; border-color: #ffb547; }
+.gear > summary.hbtn { font-size: 20px; }
+.gear-menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px; font-size: 16px; color: inherit; min-height: 0; border-radius: 8px; font-weight: 500; }
+.gear-menu button:active { background: #f1f4f7; }
+.home { display: grid; gap: 12px; }
+.home-scan { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 190px; border-radius: 22px; background: var(--lime, #c6f432); color: #0b2034; font: 700 34px 'Barlow Condensed', sans-serif; border: 0; }
+.home-scan span { font-size: 52px; line-height: 1; }
+.home-scan:active { transform: scale(.99); filter: brightness(.96); }
+.home-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.home-links button { min-height: 52px; border-radius: 14px; background: #fff; border: 1.5px solid var(--line); font-weight: 600; font-size: 16px; color: #0b2034; }
+.home-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.home-nums div { background: #fff; border-radius: 14px; padding: 10px 8px; text-align: center; }
+.home-nums b { display: block; font: 700 28px/1.1 'Barlow Condensed', sans-serif; }
+.home-nums small { color: var(--mute); font-size: 13px; }
+.home-nums .warn { background: #fff1e0; }
+.home-nums .warn b, .home-nums .warn small { color: #8a4b08; }
+body.on-clover .home-scan { min-height: 230px; }
+.bar .tag, .hbtn { white-space: nowrap; }
+.gear-menu button, .gear-menu a { color: #0b2034; }
+.glance-head { flex-wrap: nowrap; flex-direction: column; align-items: stretch; gap: 6px; }
+.glance-head .glance-vs { align-self: flex-start; }
+/* Ticket rows: plain plate text, status dot feel, amount right */
+.trow { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 10px 2px; gap: 10px; }
+.list { gap: 0; }
+.trow .p { background: none; border: 0; padding: 0; font-size: 20px; min-width: 86px; }
+.trow .tdesc b { font-weight: 500; font-size: 14px; }

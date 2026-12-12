@@ -223,6 +223,7 @@ export default function Greeter() {
   // After a ticket: a 'grab the slip' card with a Scan next plate button,
   // instead of popping the scanner open on its own
   const [sent, setSent] = useState(null);
+  const sentState = sent ? `${sent.id}:${sent.state}` : '';
   const [loyalQR, setLoyalQR] = useState(null);
   // Next car: scan or type first (each greeter picks; remembered on this iPad)
   const [nextWay, setNextWay] = useState('scan');
@@ -246,6 +247,17 @@ export default function Greeter() {
 
   // ---- Lock: PIN again after idle time (from Settings), or the Lock button ----
   const [lockMinutes, setLockMinutes] = useState(5);
+  const [cfg, setCfg] = useState({}); // wash settings the screen uses (weather, auto-next, upsell)
+  const [typing, setTyping] = useState(false); // home: plate box open instead of the big Scan button
+  const [reports, setReports] = useState(false); // owner view: chart, past days, every ticket
+  useEffect(() => { setReports(new URLSearchParams(window.location.search).get('view') === 'reports'); }, []);
+  // After the slip prints, go back to the big Scan button on its own (Settings: autoNext seconds, 0 = stay)
+  useEffect(() => {
+    const secs = Number(cfg.autoNext ?? 4);
+    if (!sent || secs <= 0 || sent.state === 'sending' || sent.state === 'noprint') return undefined;
+    const t = setTimeout(() => { setSent(null); setTyping(false); }, secs * 1000);
+    return () => clearTimeout(t);
+  }, [sentState, cfg.autoNext]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastTap = useRef(Date.now());
   function lockNow() {
     try { localStorage.removeItem('wp_pin'); } catch {}
@@ -254,7 +266,7 @@ export default function Greeter() {
   }
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': getPin() } }).then((r) => r.json())
-      .then((d) => d.settings && setLockMinutes(Number(d.settings.lockMinutes))).catch(() => {});
+      .then((d) => { if (d.settings) { setLockMinutes(Number(d.settings.lockMinutes)); setCfg(d.settings); } }).catch(() => {});
   }, [needPin]);
   useEffect(() => {
     const touch = () => { lastTap.current = Date.now(); };
@@ -493,7 +505,7 @@ export default function Greeter() {
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
       setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
-      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note };
+      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, pitch: cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null };
       setSlip(newSlip);
       // The device prints its own slip with the ticket barcode for the counter
       if (devPrint && !printSlipOnDevice(slipForDevice(newSlip, biz))) setSent((x) => (x && x.id === sentId ? { ...x, state: 'noprint', printError: 'device printer' } : x));
@@ -510,7 +522,7 @@ export default function Greeter() {
   }
 
   function clear(noScan = false) {
-    setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false);
+    setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false); setTyping(false);
     if (noScan === true) { setKpOpen(false); return; }
     setSent(null);
     if (autoScanOn()) { setKpOpen(false); setScanning(true); return; }
@@ -626,30 +638,44 @@ export default function Greeter() {
 
   return (
     <>
-      <div className="bar">
-        <div className="brand cond"><i />WashPass</div>
-        {wx && (
-          <button type="button" className={`wxchip ${wx.nextRain ? 'wet' : ''}`} aria-expanded={wxOpen} onClick={() => setWxOpen((o) => !o)}
-            title="Weather: tap for the week">
-            {wx.nextRain ? '🌧️' : sky(wx.days[0].code, wx.days[0].rainChance)} {wx.days[0].hi}°<span className="wx-more"> · {wx.nextRain ? `rain ~${hr(wx.nextRain.t)}` : 'dry 12h'}</span>
-          </button>
-        )}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          {live === false && <span className="tag warn">Demo mode: sample data, no Clover keys yet</span>}
-          {live === true && <span className="tag">Live on Clover</span>}
-          <details className="gear">
-            <summary aria-label="Menu">⚙︎</summary>
-            <div className="gear-menu">
-              <a href="/queue">🔑 Return keys</a>
-              <a href="/members">Members</a>
-              <a href={process.env.NEXT_PUBLIC_SITE_URL || 'https://hoboken-site.vercel.app'} target="_blank" rel="noopener">Our website ↗</a>
-              {role === 'owner' && <a href="/settings">Settings</a>}
-              <span className="gear-role">Signed in as {role === 'owner' ? 'owner' : 'staff'}</span>
+      {(() => {
+        const showWx = wx && (cfg.showWeather === 'all' || (cfg.showWeather !== 'off' && role === 'owner'));
+        const waiting = tickets.filter((t) => !t.keys).length; // cars still on the lot
+        const goReports = (on) => { window.history.replaceState(null, '', on ? '/?view=reports' : '/'); setReports(on); setDay(''); };
+        return (
+          <div className="bar">
+            {reports
+              ? <button type="button" className="hbtn" onClick={() => goReports(false)}>‹ Back</button>
+              : <div className="brand cond"><i />WashPass</div>}
+            {reports && <div className="brand cond" style={{ marginRight: 'auto' }}>Reports</div>}
+            {showWx && (
+              <button type="button" className={`wxchip ${wx.nextRain ? 'wet' : ''}`} aria-expanded={wxOpen} onClick={() => setWxOpen((o) => !o)} title="Weather: tap for the week">
+                {wx.nextRain ? '🌧️' : sky(wx.days[0].code, wx.days[0].rainChance)} {wx.days[0].hi}°<span className="wx-more"> · {wx.nextRain ? `rain ~${hr(wx.nextRain.t)}` : 'dry 12h'}</span>
+              </button>
+            )}
+            <div className="bar-r">
+              {live === false && <span className="tag warn">Demo data</span>}
+              {!reports && (
+                <a href="/queue" className={`hbtn keys ${waiting ? 'has' : ''}`} aria-label={`Return keys, ${waiting} waiting`}>🔑 {waiting}</a>
+              )}
+              <details className="gear">
+                <summary className="hbtn" aria-label="Menu">☰</summary>
+                <div className="gear-menu">
+                  <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(false); setTyping(true); setTimeout(() => inputRef.current?.focus(), 50); }}>⌨️ Type a plate</button>
+                  <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setFind({ q: '', from: null, results: null, busy: false, err: '' }); }}>🔎 Find by name or phone</button>
+                  <a href="/queue">🔑 Return keys</a>
+                  {role === 'owner' && <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(true); }}>📊 Reports</button>}
+                  {role === 'owner' && <a href="/members">Members</a>}
+                  {role === 'owner' && <a href="/settings">Settings</a>}
+                  {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
+                  <button type="button" onClick={lockNow}>🔒 Lock</button>
+                  <span className="gear-role">Signed in as {role === 'owner' ? 'owner' : 'staff'}</span>
+                </div>
+              </details>
             </div>
-          </details>
-          <button type="button" className="lockbtn" onClick={lockNow} aria-label="Lock the greeter">Lock</button>
-        </div>
-      </div>
+          </div>
+        );
+      })()}
 
       {wx && wxOpen && (
         <div className="wx" onClick={() => setWxOpen(false)}>
@@ -667,6 +693,31 @@ export default function Greeter() {
         </div>
       )}
       <div className={`g-main ${info ? '' : 'idle'}`}>
+        {!reports && !info && !sent && !typing && !plate && !scanning && (
+          <section className="home" style={{ gridColumn: '1 / -1' }}>
+            <button type="button" className="home-scan" onClick={() => { setKpOpen(false); setScanning(true); }}>
+              <span aria-hidden="true">📷</span>Scan plate
+            </button>
+            <div className="home-links">
+              <button type="button" onClick={() => { setTyping(true); if (touch) setKpOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}>⌨️ Type plate</button>
+              <button type="button" onClick={() => setFind({ q: '', from: null, results: null, busy: false, err: '' })}>🔎 Name or phone</button>
+            </div>
+            {(() => {
+              const cars = tickets.length;
+              const members = tickets.filter((t) => t.tag === 'MEMBER').length;
+              const counter = tickets.filter((t) => !t.paid && t.tag !== 'MEMBER' && t.total !== 0).length;
+              return (
+                <div className="home-nums">
+                  <div><b>{cars}</b><small>cars today</small></div>
+                  <div><b>{members}</b><small>members</small></div>
+                  <div className={counter ? 'warn' : ''}><b>{counter}</b><small>at the counter</small></div>
+                </div>
+              );
+            })()}
+            {err && <div className="err">{err}</div>}
+          </section>
+        )}
+        {!reports && (info || typing || plate || sent) && !sent && (
         <section className="card">
           <form onSubmit={(e) => { e.preventDefault(); lookup(); }}>
             <div className="plate-row">
@@ -709,29 +760,14 @@ export default function Greeter() {
                 onClick={() => setFind({ q: '', from: info && info.status === 'new' ? info.plate : null, results: null, busy: false, err: '' })}>
                 Find by email, phone or name
               </button>
-              {onDev && <button type="button" className="linkbtn" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use as counter</button>}
             </div>
-            {(() => {
-              const ready = tickets.filter((t) => t.paid && !t.keys).length;
-              const unpaid = tickets.filter((t) => !t.paid && !t.keys).length;
-              return (
-                <a href="/queue" className={`keysbtn keys-sm ${ready ? 'has' : ''}`} role="button">
-                  <span>🔑 Return keys</span>
-                  <span className="keys-right">
-                    {ready > 0 && <b className="kb kb-ready">{ready} ready</b>}
-                    {unpaid > 0 && <b className="kb kb-unpaid">{unpaid} unpaid</b>}
-                    {ready === 0 && unpaid === 0 && <b className="kb">None waiting</b>}
-                    <i aria-hidden="true">›</i>
-                  </span>
-                </a>
-              );
-            })()}
           </div>
           {live === false && (
             <p className="lbl" style={{ marginTop: 14 }}>Sample plates: K42LMP (member), N19TRV (past due), Y77BKD (free wash due), or any new plate.</p>
           )}
           {err && <div className="err">{err}</div>}
         </section>
+        )}
 
         {info && (
         <section key={info.plate} className="card arrive" aria-live="polite">
@@ -917,23 +953,15 @@ export default function Greeter() {
         </section>
         )}
 
-        {!info && !sent && <Glance stats={stats} day={day} setDay={setDay} />}
+        {reports && <Glance stats={stats} day={day} setDay={setDay} />}
         {!info && sent && (
           <div key={sent.id} className="sentcard arrive" role="status">
             <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.state === 'sending' ? 'Opening the ticket in Clover…' : sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
-            {sent.member ? (
-              <p className="sent-say">Member wash, nothing to pay. <b>Show your Apple Wallet pass at the counter</b>, no paper needed.</p>
-            ) : (
-              <div className="sent-loyal">
-                <div>
-                  <p className="sent-say">{sent.freeNow ? <>This one is <b>free</b>, it&apos;s their reward wash!</> : <>That&apos;s wash <b>{sent.washN} of {sent.L}</b>. {sent.L - sent.washN > 0 ? `${sent.L - sent.washN} more and the next one is free.` : 'The next one is free!'}</>}</p>
-                  <p className="sent-ask">&ldquo;Do you have our loyalty card on your phone? Scan this and take it to the counter. No need to wait for the paper slip.&rdquo;</p>
-                </div>
-                {sent.qr ? <img className="sent-qr" src={sent.qr} alt="Loyalty card QR code" /> : <div className="sent-qr sent-qr-wait" />}
-              </div>
-            )}
+            <p className="sent-say">
+              {sent.member ? 'Member wash. Hand them the slip.' : sent.freeNow ? <>Free reward wash. Hand them the slip.</> : <>Hand them the slip. Loyalty: wash <b>{sent.washN} of {sent.L}</b>.</>}
+            </p>
             <p className="sent-msg">
-              {sent.state === 'printing' && 'Prefer paper? The slip is printing at the station (about 10 seconds).'}
+              {sent.state === 'printing' && 'Slip printing.'}
               {sent.state === 'noprint' && `Ticket is open in Clover, but the slip didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip if they want paper.`}
             </p>
             {(() => {
@@ -943,7 +971,8 @@ export default function Greeter() {
               const other = nextWay === 'scan' ? ['Type it instead', doType] : ['Scan it instead', doScan];
               return (
                 <>
-                  <button className="go" type="button" style={{ width: '100%' }} onClick={first[1]}>{first[0]}</button>
+                  <button className="go" type="button" style={{ width: '100%', minHeight: 64, fontSize: 20 }} onClick={first[1]}>{first[0]}</button>
+                  {sent.state !== 'sending' && sent.state !== 'noprint' && Number(cfg.autoNext ?? 4) > 0 && <p className="lbl" style={{ textAlign: 'center', margin: '6px 0 0' }}>Back to the start in {Number(cfg.autoNext ?? 4)} seconds</p>}
                   <div className="next-row">
                     <button className="linkbtn" type="button" onClick={other[1]}>{other[0]}</button>
                     <button className="linkbtn next-def" type="button" onClick={() => setNextWayStore(nextWay === 'scan' ? 'type' : 'scan')}>Make {nextWay === 'scan' ? 'typing' : 'scanning'} my default</button>
@@ -954,6 +983,7 @@ export default function Greeter() {
           </div>
         )}
 
+        {reports && (
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>{day ? `Tickets · ${dayLabel(day)}` : 'Today in Clover'}</h2>
           {day && !dayTickets && <p className="lbl">Loading…</p>}
@@ -994,6 +1024,7 @@ export default function Greeter() {
           </div>
           </details>
         </section>
+        )}
       </div>
 
       {scanning && (

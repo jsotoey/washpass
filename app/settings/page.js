@@ -53,6 +53,41 @@ export default function Settings() {
               </label>
             ))}
 
+            <label className="set-row">
+              <span><b>Who can cancel a membership</b><small>Owner only asks for the owner PIN at the counter.</small></span>
+              <select className="field" value={s.cancelBy || 'owner'} onChange={(e) => set('cancelBy', e.target.value)}>
+                <option value="owner">Owner only</option>
+                <option value="staff">Any staff</option>
+              </select>
+            </label>
+            <label className="set-row">
+              <span><b>Suggest memberships on the slip</b><small>Prints &ldquo;Ask about Unlimited&rdquo; for regulars who&apos;d save money with a plan, so the cashier can pitch it.</small></span>
+              <select className="field" value={s.upsellOnSlip === false ? '0' : '1'} onChange={(e) => set('upsellOnSlip', e.target.value === '1')}>
+                <option value="1">On</option>
+                <option value="0">Off</option>
+              </select>
+            </label>
+
+            <h3 className="cond">Cash monthly pass</h3>
+            <label className="set-row">
+              <span><b>Offer a cash pass</b><small>For customers without a card on file (cab drivers, prepaid cards). Paid at the counter, no automatic charges.</small></span>
+              <select className="field" value={s.cashPassEnabled === false ? '0' : '1'} onChange={(e) => set('cashPassEnabled', e.target.value === '1')}>
+                <option value="1">On</option>
+                <option value="0">Off</option>
+              </select>
+            </label>
+            <label className="set-row">
+              <span><b>Pass lasts</b><small>30 days from the day they pay, or until the end of the calendar month.</small></span>
+              <select className="field" value={s.cashPassLength || '30days'} onChange={(e) => set('cashPassLength', e.target.value)}>
+                <option value="30days">30 days</option>
+                <option value="month">Calendar month</option>
+              </select>
+            </label>
+            <label className="set-row">
+              <span><b>Pass price</b><small>Blank = the same price as the monthly plan they pick.</small></span>
+              <input className="field" type="number" min="0" step="0.01" placeholder="Same as plan" value={s.cashPassPrice == null ? '' : (s.cashPassPrice / 100).toFixed(2)} onChange={(e) => set('cashPassPrice', e.target.value === '' ? null : Math.round(Number(e.target.value) * 100))} />
+            </label>
+
             <h3 className="cond">Loyalty</h3>
             <label className="set-row">
               <span><b>Paid washes for a free one</b><small>10 means the 11th wash is free.</small></span>
@@ -88,6 +123,20 @@ export default function Settings() {
               <select className="field" value={s.autoCloseZero ? '1' : '0'} onChange={(e) => set('autoCloseZero', e.target.value === '1')}>
                 <option value="0">Off, cashier closes them</option>
                 <option value="1">On, closed automatically</option>
+              </select>
+            </label>
+            <label className="set-row">
+              <span><b>After printing a slip</b><small>How long the greeter shows the slip message before going back to the Scan button.</small></span>
+              <select className="field" value={s.autoNext ?? 4} onChange={(e) => set('autoNext', e.target.value)}>
+                {[2, 4, 6, 10, 0].map((n) => <option key={n} value={n}>{n ? `${n} seconds` : 'Stay until tapped'}</option>)}
+              </select>
+            </label>
+            <label className="set-row">
+              <span><b>Weather</b><small>Rain chance in the top bar. The wash closes in the rain, so owners like it.</small></span>
+              <select className="field" value={s.showWeather || 'owner'} onChange={(e) => set('showWeather', e.target.value)}>
+                <option value="owner">Owner only</option>
+                <option value="all">Everyone</option>
+                <option value="off">Off</option>
               </select>
             </label>
             <label className="set-row">
