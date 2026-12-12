@@ -85,11 +85,12 @@ function clockLabel(h) {
   return mm ? `${h12}:${String(mm).padStart(2, '0')} ${ap}` : `${h12} ${ap}`;
 }
 
-function Glance({ stats }) {
+function Glance({ stats, day, setDay }) {
   const line = LINES[Math.floor(Date.now() / 600000) % LINES.length];
-  if (!stats) return <section className="card glance"><p className="glance-line">{line}</p></section>;
+  if (!stats) return <section className="card glance"><div className="glance-head"><DayPicker value={day} onChange={setDay} full /></div><p className="glance-line">{day ? 'Loading…' : line}</p></section>;
   const t = stats.today;
-  const ahead = stats.weeks > 0 ? Math.round(t.cars - stats.usualByNow.cars) : null;
+  const isToday = stats.isToday !== false;
+  const ahead = stats.weeks > 0 ? Math.round(t.cars - (isToday ? stats.usualByNow.cars : stats.usualDay.cars)) : null;
   const usualName = stats.basis === 'recent' ? 'day' : stats.weekday;
   // One column per business hour (open to close, from Settings). Index into
   // todayHours/usualHours is hours since dayStartHour.
@@ -114,17 +115,17 @@ function Glance({ stats }) {
   return (
     <section className="card glance">
       <div className="glance-head">
-        <h2 className="cond">How busy · {stats.weekday}</h2>
+        <DayPicker value={day} onChange={setDay} full />
         {ahead !== null && (
           <span className={`glance-vs ${ahead >= 0 ? 'up' : 'down'}`}>
-            {ahead === 0 ? `Right on a usual ${usualName}` : `${Math.abs(ahead)} car${Math.abs(ahead) === 1 ? '' : 's'} ${ahead > 0 ? 'ahead of' : 'behind'} a usual ${usualName}`}
+            {ahead === 0 ? `Right on a usual ${usualName}` : `${Math.abs(ahead)} car${Math.abs(ahead) === 1 ? '' : 's'} ${ahead > 0 ? (isToday ? 'ahead of' : 'more than') : (isToday ? 'behind' : 'fewer than')} a usual ${usualName}`}
           </span>
         )}
       </div>
       <div className="glance-nums">
-        <div><b>{t.cars}</b><small>cars today</small></div>
+        <div><b>{t.cars}</b><small>{isToday ? 'cars today' : 'cars'}</small></div>
         <div><b>{t.members}</b><small>member washes</small></div>
-        <div><b>{t.open}</b><small>not paid yet</small></div>
+        <div className={t.open ? 'warn' : ''}><b>{t.open}</b><small>{isToday ? 'not paid yet' : 'not paid'}</small></div>
       </div>
       <div className="glance-plot">
         <div className="gc-axis" aria-hidden="true">
@@ -152,8 +153,8 @@ function Glance({ stats }) {
           </div>
         </div>
       </div>
-      <p className="glance-key"><i className="k-today" /> today <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars a day` : ''} · open {clockLabel(stats.openHour)} to {clockLabel(stats.closeHour)}</p>
-      {brk && <p className="glance-peak glance-break">☕ {brk}</p>}
+      <p className="glance-key"><i className="k-today" /> {isToday ? 'today' : dayLabel(stats.date).toLowerCase()} <i className="k-usual" /> usual {usualName}{stats.weeks ? ` (last ${stats.weeks} ${stats.basis === 'recent' ? 'days open' : stats.weekday + 's'})` : ' (no history yet)'}{stats.weeks ? ` · usually ${Math.round(stats.usualDay.cars)} cars a day` : ''} · open {clockLabel(stats.openHour)} to {clockLabel(stats.closeHour)}</p>
+      {brk && isToday && <p className="glance-peak glance-break">☕ {brk}</p>}
     </section>
   );
 }
@@ -273,18 +274,21 @@ export default function Greeter() {
     toastTimer.current = setTimeout(() => setToast(''), 8000);
   };
 
-  const [day, setDay] = useState(''); // '' = today; else a past business day
+  // Today's tickets drive the live screen (Return keys, sign-ups). Picking a
+  // past day only changes the How busy card and the ticket list below it.
+  const loadTickets = useCallback(async () => {
+    try { const d = await api('/api/tickets'); setTickets(d.tickets); setLive(d.live); } catch {}
+  }, [api]);
+  const [day, setDay] = useState(''); // '' = today; else 'YYYY-MM-DD'
   const dayRef = useRef('');
   dayRef.current = day;
-  const loadTickets = useCallback(async () => {
-    const want = dayRef.current;
-    try {
-      const d = await api(`/api/tickets${want ? `?day=${want}` : ''}`);
-      if (dayRef.current !== want) return; // switched days while loading
-      setTickets(d.tickets); setLive(d.live);
-    } catch {}
-  }, [api]);
-  useEffect(() => { setTickets([]); loadTickets(); }, [day, loadTickets]);
+  const [dayTickets, setDayTickets] = useState(null);
+  const shown = day ? (dayTickets || []) : tickets;
+  useEffect(() => {
+    setDayTickets(null);
+    if (!day) return;
+    api(`/api/tickets?day=${day}`).then((d) => { if (dayRef.current === day) setDayTickets(d.tickets); }).catch(() => {});
+  }, [day, api]);
 
   // Coming back from an in-person sign-up or card update: look the plate up again
   useEffect(() => {
@@ -557,11 +561,14 @@ export default function Greeter() {
   // server strips totals for staff anyway). Refreshes every 5 min.
   useEffect(() => {
     if (needPin) return;
-    const load = () => api('/api/stats').then((d) => setStats(d.stats)).catch(() => {});
+    const want = day;
+    const load = () => api(`/api/stats${want ? `?day=${want}` : ''}`).then((d) => { if (dayRef.current === want) setStats(d.stats); }).catch(() => {});
+    setStats((st) => (st && (st.isToday ? '' : st.date) === want ? st : null));
     load();
+    if (want) return undefined; // a past day doesn't change
     const t = setInterval(load, 5 * 60 * 1000);
     return () => clearInterval(t);
-  }, [api, needPin]);
+  }, [api, needPin, day]);
 
   useEffect(() => {
     if (join?.step !== 'qr' || !info) return;
@@ -910,7 +917,7 @@ export default function Greeter() {
         </section>
         )}
 
-        {!info && !sent && <Glance stats={stats} />}
+        {!info && !sent && <Glance stats={stats} day={day} setDay={setDay} />}
         {!info && sent && (
           <div key={sent.id} className="sentcard arrive" role="status">
             <div className="sent-top"><span className="sent-check" aria-hidden="true">✓</span><div><b className="cond">{fmt(sent.plate)}</b><span>{sent.state === 'sending' ? 'Opening the ticket in Clover…' : sent.pkg ? `${sent.pkg} · ${money(sent.due)} due at the counter` : 'Ticket sent to Clover'}</span></div></div>
@@ -948,22 +955,13 @@ export default function Greeter() {
         )}
 
         <section className="card" style={{ gridColumn: '1 / -1' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-            <h2 className="cond" style={{ margin: 0, fontSize: 24 }}>{day ? `${dayLabel(day)} in Clover` : 'Today in Clover'}</h2>
-            <DayPicker value={day} onChange={setDay} />
-          </div>
-          {tickets.length > 0 && (() => {
-            const paidSum = tickets.filter((t) => t.paid).reduce((a, t) => a + (t.total || 0), 0);
-            const open = tickets.filter((t) => !t.paid && t.tag !== 'MEMBER' && t.total !== 0);
-            return (
-              <p className="lbl" style={{ margin: '0 0 6px' }}>
-                {tickets.length} car{tickets.length === 1 ? '' : 's'} · {money(paidSum)} paid · {tickets.filter((t) => t.tag === 'MEMBER').length} member washes
-                {open.length ? <b style={{ color: 'var(--bad)' }}> · {open.length} not paid</b> : null}
-              </p>
-            );
-          })()}
+          <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>{day ? `Tickets · ${dayLabel(day)}` : 'Today in Clover'}</h2>
+          {day && !dayTickets && <p className="lbl">Loading…</p>}
+          {role === 'owner' && shown.length > 0 && (
+            <p className="lbl" style={{ margin: '0 0 6px' }}>{money(shown.filter((t) => t.paid).reduce((a, t) => a + (t.total || 0), 0))} paid</p>
+          )}
           {(() => {
-            const members = tickets.filter((t) => t.tag === 'MEMBER');
+            const members = shown.filter((t) => t.tag === 'MEMBER');
             return (
               <details className="fold">
                 <summary>Members checked in {day ? '' : 'today '}<b>{new Set(members.map((t) => t.plate)).size}</b></summary>
@@ -981,10 +979,10 @@ export default function Greeter() {
             );
           })()}
           <details className="fold" open>
-            <summary>{day ? 'All tickets' : 'All tickets today'} <b>{tickets.length}</b></summary>
+            <summary>{day ? 'All tickets' : 'All tickets today'} <b>{shown.length}</b></summary>
           <div className="list" style={{ marginTop: 8 }}>
-            {tickets.length === 0 && <p className="lbl">{day ? 'No tickets that day.' : 'No tickets yet today.'}</p>}
-            {tickets.map((t) => (
+            {shown.length === 0 && <p className="lbl">{day ? 'No tickets that day.' : 'No tickets yet today.'}</p>}
+            {shown.map((t) => (
               <div className="trow" key={t.id} role="button" tabIndex={0} onClick={() => openTicket(t.id)} onKeyDown={(e) => e.key === 'Enter' && openTicket(t.id)}>
                 <span className="p">{fmt(t.plate)}</span>
                 <span className="tdesc"><b>{t.tag === 'MEMBER' ? 'Member wash' : t.tag === 'FREEWASH' ? 'Free loyalty wash' : t.tag === 'MEMBERPAID' ? 'Member extra wash' : 'Regular wash'}</b><small>{t.time ? new Date(Number(t.time)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''}</small></span>

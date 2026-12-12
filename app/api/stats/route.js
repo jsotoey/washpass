@@ -9,7 +9,7 @@ export async function GET(req) {
   if (denied) return denied;
   if (!clover.isLive()) return ok({ stats: null });
   try {
-    const stats = await clover.weekdayStats();
+    const stats = await clover.weekdayStats(new URL(req.url).searchParams.get('day'));
     // Staff see cars and members, not money
     if (!isOwner(req)) return ok({ stats: stripMoney(stats), owner: false });
     return ok({ stats, owner: true });

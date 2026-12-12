@@ -14,7 +14,9 @@ export const dayLabel = (day) => {
   return new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 };
 
-export default function DayPicker({ value, onChange, dark = false }) {
+export const fullDay = (day) => new Date(`${day || todayNY()}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+
+export default function DayPicker({ value, onChange, dark = false, full = false }) {
   const today = todayNY();
   const cur = value || today;
   const isToday = cur === today;
@@ -24,7 +26,14 @@ export default function DayPicker({ value, onChange, dark = false }) {
     <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
       <button type="button" style={btn} onClick={() => set(shiftDay(cur, -1))} aria-label="Day before">‹</button>
       <label style={{ position: 'relative', display: 'inline-flex' }}>
-        <span style={{ ...btn, display: 'inline-flex', alignItems: 'center', fontSize: 16 }}>{dayLabel(cur)}</span>
+        {full ? (
+          <span className="dp-full" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 4px', font: "700 24px 'Barlow Condensed', sans-serif", color: dark ? '#fff' : '#0b2034', borderBottom: '2px dashed #c9d4df' }}>
+            {fullDay(cur)}{isToday ? <small style={{ font: '600 13px system-ui, sans-serif', color: '#3c5a0a', background: '#e9f6c8', borderRadius: 999, padding: '2px 8px' }}>Today</small> : null}
+            <span aria-hidden="true" style={{ fontSize: 14, color: '#64748b' }}>▾</span>
+          </span>
+        ) : (
+          <span style={{ ...btn, display: 'inline-flex', alignItems: 'center', fontSize: 16 }}>{dayLabel(cur)}</span>
+        )}
         <input type="date" value={cur} max={today} onChange={(e) => e.target.value && set(e.target.value)}
           aria-label="Pick a day" style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', cursor: 'pointer' }} />
       </label>

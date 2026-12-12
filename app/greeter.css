@@ -441,3 +441,6 @@ body.on-clover { padding-bottom: 72px; }
 #slip .s-bars { margin: 2mm 0 0; text-align: center; }
 #slip .s-bars svg { display: block; width: 100%; height: 12mm; }
 #slip .s-code { font: 9px monospace; letter-spacing: .5px; }
+.glance-nums div.warn { background: #fff1e0; }
+.glance-nums div.warn b { color: #b45309; }
+.glance-head { align-items: center; }
