@@ -487,3 +487,19 @@ button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-hei
 .type-in { min-height: 64px; border: 2px solid #0b2034; border-radius: 12px; font-size: 36px; font-weight: 700; letter-spacing: .08em; padding: 0 12px; text-transform: uppercase; width: 100%; }
 /* Camera button inside the plate box: icon dead-center, button inset evenly */
 .plate-cam { display: flex; align-items: center; justify-content: center; padding: 0; line-height: 1; min-height: 0; right: 6px; height: calc(100% - 12px) !important; width: auto !important; aspect-ratio: 1; }
+/* Ticket sheet, compact (Dec 2026): fits one Flex screen */
+.sheet.ds { padding: 16px 14px 14px; }
+.ds-head { align-items: center; margin-bottom: 2px; padding-right: 48px; justify-content: flex-start; }
+.ds-plate { font-size: 38px; }
+.ds-sub { margin: 2px 0 8px; font-size: 14px; }
+.ds-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ds-chips .chip { background: #eef2f6; color: #334155; border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+.ds-chips .chip.st-member { background: #e6f6ec; color: #1e7a45; }
+.ds-chips .chip.st-payfail { background: #fdeaea; color: #8f1d16; }
+.ds-note { background: #fff4d6; border: 1.5px solid #f0c24b; color: #5c4200; border-radius: 10px; padding: 7px 10px; font-size: 14px; margin-bottom: 8px; }
+.sheet.ds .ds-card { padding: 4px 12px; margin-bottom: 10px; }
+.sheet.ds .kv { padding: 6px 0; font-size: 14px; }
+.sheet.ds .kv.tot { font-size: 16px; }
+.ds-fixrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.ds-fixrow button { min-height: 48px; font-size: 15px; }
+.ds-del { color: #b42318 !important; border-color: #f1b8b2 !important; }

@@ -1209,43 +1209,26 @@ export default function Greeter() {
               return (
                 <>
                   <header className="ds-head">
-                    <div>
-                      <div className="ds-plate cond">{fmt(detail.plate)}</div>
-                      <div className="ds-sub">{c.name || 'No name on file'} · {tagName} · {when(detail.created)}</div>
-                    </div>
+                    <div className="ds-plate cond">{fmt(detail.plate)}</div>
                     <span className={`ds-pill ${state}`}>{state === 'paid' ? 'Paid' : state === 'free' ? 'No charge' : state === 'open' ? 'Not paid' : 'Status hidden'}</span>
                   </header>
+                  <div className="ds-sub">{[c.name, tagName, detail.created ? new Date(Number(detail.created)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : null].filter(Boolean).join(' · ')}</div>
 
-                  <section className="ds-card">
-                    <div className="ds-title">Customer</div>
-                    <div className="kv"><span>Status</span><b className={`st-${c.status}`}>{LABEL[c.status] || '—'}</b></div>
+                  {/* Who they are, in one row of chips */}
+                  <div className="ds-chips">
                     {c.membership ? (<>
-                      <div className="kv"><span>Plan</span><b>{c.membership.planName} · {money(c.membership.amount)}/mo</b></div>
-                      {c.membership.covers && <div className="kv"><span>Covers</span><b>{c.membership.covers}</b></div>}
-                      {c.membership.nextCharge && <div className="kv"><span>Next charge</span><b>{new Date(c.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}</b></div>}
-                      <div className="kv"><span>Member washes today</span><b>{c.dailyLimit > 0 ? `${c.memberWashesToday} of ${c.dailyLimit}` : 'Unlimited'}</b></div>
+                      <span className={`chip st-${c.status}`}>{LABEL[c.status] || 'Member'} · {c.membership.planName}</span>
+                      {c.membership.nextCharge && <span className="chip">Next {new Date(c.membership.nextCharge + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>}
+                      <span className="chip">{c.dailyLimit > 0 ? `${c.memberWashesToday}/${c.dailyLimit} today` : 'Unlimited daily'}</span>
                     </>) : (<>
-                      <div className="kv"><span>Loyalty</span><b>{(c.punches ?? 0) + (c.pendingPunches ?? 0)} of {c.loyaltyWashes || 10}{c.pendingPunches ? ` (${c.pendingPunches} pending)` : ''}</b></div>
-                      <details className="ds-loyal" onToggle={async (e) => {
-                        if (!e.currentTarget.open || detail.loyalQR) return;
-                        try {
-                          const r = await api('/api/loyalty', { method: 'POST', body: JSON.stringify({ plate: detail.plate }) });
-                          const qr = await QRCode.toDataURL(r.url, { margin: 1, width: 300 });
-                          setDetail((x) => (x ? { ...x, loyalQR: qr } : x));
-                        } catch {}
-                      }}>
-                        <summary>Show their loyalty card code</summary>
-                        {detail.loyalQR ? <img className="qr" src={detail.loyalQR} alt="Loyalty card QR code" /> : <p className="lbl">Making the code…</p>}
-                        <p className="lbl">They scan it with the phone camera and can add it to Apple Wallet.</p>
-                      </details>
-                    </>
-                    )}
-                    <div className="kv"><span>Visits today</span><b>{c.visitsToday ?? 0}</b></div>
-                    {c.careNote && <div className="kv"><span>Car care</span><b>{c.careNote}</b></div>}
-                  </section>
+                      <span className={`chip st-${c.status}`}>{LABEL[c.status] || 'Not a member'}</span>
+                      <span className="chip">Loyalty {(c.punches ?? 0) + (c.pendingPunches ?? 0)}/{c.loyaltyWashes || 10}</span>
+                    </>)}
+                    {(c.visitsToday ?? 0) > 1 && <span className="chip">{c.visitsToday} visits today</span>}
+                  </div>
+                  {c.careNote && <div className="ds-note">📝 {c.careNote}</div>}
 
                   <section className="ds-card">
-                    <div className="ds-title">Ticket{detail.employee ? ` · rung by ${detail.employee}` : ''}</div>
                     {detail.lines.map((l, i) => (
                       <div className="kv" key={i}><span>{l.qty > 1 ? `${l.qty} × ` : ''}{l.name}{l.refunded ? ' (refunded)' : ''}</span><b>{money(l.price * l.qty)}</b></div>
                     ))}
@@ -1257,53 +1240,39 @@ export default function Greeter() {
                     ) : (
                       <div className="kv tot"><span>Due before tax</span><b>{money(detail.beforeTax || 0)}</b></div>
                     )}
+                    {detail.payments.map((p, i) => (
+                      <div className="kv" key={'p' + i}><span>{p.card || p.tender}{p.entry ? ` · ${p.entry.toLowerCase()}` : ''} · {when(p.time)}</span><b>{money(p.amount)}{p.tip ? ` + ${money(p.tip)} tip` : ''}</b></div>
+                    ))}
+                    {detail.paymentsHidden && !detail.paid && <p className="lbl" style={{ margin: '6px 0 0' }}>Payments can&apos;t be read with this Clover key.</p>}
+                    {detail.employee && <p className="lbl" style={{ margin: '6px 0 0' }}>Rung by {detail.employee}</p>}
                   </section>
 
-                  <section className="ds-card">
-                    <div className="ds-title">Payment</div>
-                    {detail.payments.length > 0 ? (<>
-                      {detail.payments.map((p, i) => (
-                        <div className="kv" key={i}><span>{p.card || p.tender}{p.entry ? ` · ${p.entry.toLowerCase()}` : ''}<small>{when(p.time)}</small></span><b>{money(p.amount)}{p.tip ? <small>+ {money(p.tip)} tip</small> : null}</b></div>
-                      ))}
-                      <div className="kv tot"><span>Collected</span><b>{money(detail.paidTotal + detail.tips)}</b></div>
-                    </>) : detail.paid ? (
-                      <p className="lbl">Paid in Clover. Card details aren&apos;t shown because the API token can&apos;t read payments.</p>
-                    ) : detail.paymentsHidden ? (
-                      <p className="lbl">Can&apos;t see payments: the API token needs Payments read access.</p>
-                    ) : detail.total === 0 ? (
-                      <p className="lbl">Nothing to pay. Sandra closes it at the counter (add-ons like air fresheners still get charged).</p>
-                    ) : (
-                      <p className="lbl">Not paid yet. Sandra rings it up at the counter.</p>
-                    )}
-                    {!detail.paid && !(detail.payments || []).length && inCloverApp() && (
-                      <>
-                        <button className="go" type="button" style={{ width: '100%', marginTop: 10 }} disabled={detail.paying}
-                          onClick={async () => {
-                            setDetail((x) => ({ ...x, paying: true, payErr: null }));
-                            const r = await payOnDevice(detail.id);
-                            if (r.ok) { setDetail(null); loadTickets(); }
-                            else setDetail((x) => (x ? { ...x, paying: false, payErr: r.error || 'Payment not finished.' } : x));
-                          }}>
-                          {detail.paying ? 'Waiting for payment…' : 'Pay on this device'}
-                        </button>
-                        {detail.payErr && <p className="err">{detail.payErr}</p>}
-                      </>
-                    )}
-                  </section>
+                  {!detail.paid && !(detail.payments || []).length && inCloverApp() && (
+                    <>
+                      <button className="go" type="button" style={{ width: '100%', minHeight: 60, fontSize: 20 }} disabled={detail.paying}
+                        onClick={async () => {
+                          setDetail((x) => ({ ...x, paying: true, payErr: null }));
+                          const r = await payOnDevice(detail.id);
+                          if (r.ok) { setDetail(null); loadTickets(); }
+                          else setDetail((x) => (x ? { ...x, paying: false, payErr: r.error || 'Payment not finished.' } : x));
+                        }}>
+                        {detail.paying ? 'Waiting for payment…' : `Pay ${money(detail.total || detail.beforeTax || 0)}`}
+                      </button>
+                      {detail.payErr && <p className="err">{detail.payErr}</p>}
+                    </>
+                  )}
 
                   {!detail.paid && !(detail.payments || []).length && detail.tag && (
-                    <section className="ds-card ds-fix">
-                      <div className="ds-title">Made a mistake?</div>
-                      <button className="ghost" type="button" style={{ width: '100%' }} disabled={detail.busy} onClick={() => fixTicket(detail, 'change')}>Change wash, size or mats</button>
-                      <button className={detail.confirmDel ? 'danger' : 'ghost'} type="button" style={{ width: '100%', marginTop: 8, ...(detail.confirmDel ? {} : { color: '#b42318', borderColor: '#f1b8b2' }) }} disabled={detail.busy}
+                    <div className="ds-fixrow">
+                      <button className="ghost" type="button" disabled={detail.busy} onClick={() => fixTicket(detail, 'change')}>Change wash</button>
+                      <button className={detail.confirmDel ? 'danger' : 'ghost ds-del'} type="button" disabled={detail.busy}
                         onClick={() => (detail.confirmDel ? fixTicket(detail, 'delete') : setDetail((x) => ({ ...x, confirmDel: true })))}>
-                        {detail.busy ? 'Working…' : detail.confirmDel ? `Tap again to delete ${fmt(detail.plate)}'s ticket` : 'Delete this ticket'}
+                        {detail.busy ? 'Working…' : detail.confirmDel ? 'Tap to delete' : 'Delete'}
                       </button>
-                      {detail.fixErr && <p className="err">{detail.fixErr}</p>}
-                      <p className="lbl" style={{ marginTop: 6 }}>Removes it from Clover&apos;s open orders. Throw away the old slip.</p>
-                    </section>
+                    </div>
                   )}
-                  <button className="ghost" type="button" style={{ width: '100%', marginTop: 4 }} onClick={() => setDetail(null)}>Close</button>
+                  {detail.confirmDel && <p className="lbl" style={{ margin: '6px 0 0' }}>Removes it from Clover&apos;s open orders. Throw away the old slip.</p>}
+                  {detail.fixErr && <p className="err">{detail.fixErr}</p>}
                 </>
               );
             })()}
