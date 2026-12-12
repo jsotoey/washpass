@@ -89,3 +89,11 @@ textarea.ct-field { min-height: 90px; font-size: 16px; }
 }
 .ct-day { margin-top: 10px; }
 .ct-sum { margin: 8px 2px 0; color: #5b6b7c; font-size: 14px; }
+.ct-menu { position: relative; }
+.ct-menu > summary { list-style: none; cursor: pointer; font-size: 20px; min-width: 44px; justify-content: center; }
+.ct-menu > summary::-webkit-details-marker { display: none; }
+.ct-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; background: #fff; color: #0b2034; border-radius: 14px; box-shadow: 0 10px 30px #0b203440; padding: 6px; min-width: 250px; display: grid; }
+.ct-menu-list a, .ct-menu-list button { display: block; text-align: left; padding: 12px; border-radius: 8px; background: none; border: 0; color: #0b2034; font-size: 16px; font-weight: 500; text-decoration: none; min-height: 0; }
+.ct-menu-list a:active, .ct-menu-list button:active { background: #f1f4f7; }
+.ct-brand { white-space: nowrap; }
+@media (max-width: 760px) { .ct-bar-r a.ct-ghost { display: inline-flex; } }

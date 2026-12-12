@@ -243,9 +243,17 @@ export default function Counter() {
       <header className="ct-bar">
         <div className="ct-brand"><i />WashPass <span>Counter</span></div>
         <div className="ct-bar-r">
-          {onDev && <button type="button" className="ct-ghost" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use as greeter</button>}
-          <a className="ct-ghost" href="/members">Members</a>
-          <button type="button" className="ct-ghost" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>Lock</button>
+          <a className="ct-ghost" href="/queue" aria-label="Return keys">🔑 {(queue || []).filter((t) => !t.keys).length}</a>
+          <details className="ct-menu">
+            <summary className="ct-ghost" aria-label="Menu">☰</summary>
+            <div className="ct-menu-list">
+              <a href="/queue">🔑 Return keys</a>
+              <a href="/?view=reports">📅 Past days and reports</a>
+              <a href="/members">Members</a>
+              {onDev && <button type="button" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use this device as the greeter</button>}
+              <button type="button" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>🔒 Lock</button>
+            </div>
+          </details>
         </div>
       </header>
 
@@ -311,7 +319,7 @@ export default function Counter() {
           {!sel && !results && (
             <div className="ct-idle">
               <div className="ct-idle-big">Scan the slip</div>
-              <p>Or type the plate, a name or a phone number. Tap a car on the left to open it.</p>
+              <p>Or type the plate, a name or a phone number, or tap a car in the list.</p>
             </div>
           )}
 
