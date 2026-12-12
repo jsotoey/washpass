@@ -1,4 +1,5 @@
-import { ok, fail, staffOnly } from '../../../lib/api';
+import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
+import { logActivity } from '../../../lib/activity';
 import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, lookup } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
 import { plateKey } from '../../../lib/plates';
@@ -43,6 +44,7 @@ export async function POST(req) {
           r.memberTicket = tk ? { orderId: tk.orderId, due: tk.due } : null;
         } catch (e) { r.replaceError = e.message; }
       }
+      await logActivity(whoIs(req), 'membership.join', { plate, plan: r.plan, amount: r.amount });
       return ok(r);
     }
     // Member's card declined or they want a different card: dipped on the device
@@ -50,6 +52,7 @@ export async function POST(req) {
       const plate = plateKey(b.plate);
       if (!plate || !b.token) return ok({ error: 'Missing plate or card.' });
       const r = await updateCard({ token: b.token, plate, email: b.email });
+      await logActivity(whoIs(req), 'card.update', { plate, restarted: Boolean(r.restarted) });
       return ok({ ...r, info: await lookup(plate).catch(() => null) });
     }
     serial = b.serial;

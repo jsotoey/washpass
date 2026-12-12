@@ -9,6 +9,8 @@ export default function Settings() {
   const [s, setS] = useState(null);
   const [plans, setPlans] = useState([]);
   const [ownerPinSet, setOwnerPinSet] = useState(false);
+  const [permLabels, setPermLabels] = useState({});
+  const [me, setMe] = useState(null);
   const [ownerPin, setOwnerPin] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -18,7 +20,7 @@ export default function Settings() {
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': pin() } }).then((r) => r.json()).then((d) => {
       if (d.error) { setErr(d.error === 'Wrong or missing staff PIN' ? 'Open the greeter and enter the staff PIN first.' : d.error); return; }
-      setS(d.settings); setPlans(d.plans); setOwnerPinSet(d.ownerPinSet && !d.owner);
+      setS(d.settings); setPlans(d.plans); setOwnerPinSet(d.ownerPinSet && !d.owner); setPermLabels(d.permLabels || {}); setMe(d.me);
     }).catch((e) => setErr(e.message));
   }, []);
 
@@ -54,13 +56,7 @@ export default function Settings() {
               </label>
             ))}
 
-            <label className="set-row">
-              <span><b>Who can cancel a membership</b><small>Owner only asks for the owner PIN at the counter.</small></span>
-              <select className="field" value={s.cancelBy || 'owner'} onChange={(e) => set('cancelBy', e.target.value)}>
-                <option value="owner">Owner only</option>
-                <option value="staff">Any staff</option>
-              </select>
-            </label>
+
             <label className="set-row">
               <span><b>Suggest memberships on the slip</b><small>Prints &ldquo;Ask about Unlimited&rdquo; for regulars who&apos;d save money with a plan, so the cashier can pitch it.</small></span>
               <select className="field" value={s.upsellOnSlip === false ? '0' : '1'} onChange={(e) => set('upsellOnSlip', e.target.value === '1')}>
@@ -153,6 +149,25 @@ export default function Settings() {
                 <input className="field" type="password" inputMode="numeric" value={ownerPin} onChange={(e) => setOwnerPin(e.target.value)} />
               </label>
             )}
+            <h3 className="cond">Who can do what</h3>
+            <p className="lbl" style={{ margin: '0 0 6px' }}>Everyone signs in with their own Clover employee PIN. Roles come from Clover: Employee = staff, Manager = manager, Admin = owner.{me ? ` You're signed in as ${me.name} (${me.role}).` : ''}</p>
+            {Object.entries(permLabels).map(([k, label]) => (
+              <label className="set-row" key={k}>
+                <span><b>{label}</b>{k === 'deleteTicket' && <small>Anyone can still delete within the grace time below, to fix a mistake right away.</small>}</span>
+                <select className="field" value={s.perms?.[k] || 'manager'} onChange={(e) => set('perms', { ...(s.perms || {}), [k]: e.target.value })}>
+                  {k !== 'settings' && <option value="staff">Everyone</option>}
+                  <option value="manager">Managers and owner</option>
+                  <option value="owner">Owner only</option>
+                </select>
+              </label>
+            ))}
+            <label className="set-row">
+              <span><b>Grace time to delete a mistake</b><small>Anyone can delete a ticket this soon after starting it. After that, it follows the rule above.</small></span>
+              <select className="field" value={s.perms?.deleteGraceMin ?? 10} onChange={(e) => set('perms', { ...(s.perms || {}), deleteGraceMin: Number(e.target.value) })}>
+                {[0, 2, 5, 10, 15, 30].map((m) => <option key={m} value={m}>{m ? `${m} minutes` : 'None'}</option>)}
+              </select>
+            </label>
+
             <h3 className="cond">Test data</h3>
             <div className="set-row" style={{ display: 'block' }}>
               <span><b>Remove test plans</b><small>Cancels every membership on a plan with TEST in its name, then deletes those plans from Clover. Past payments stay in Clover&apos;s records.</small></span>

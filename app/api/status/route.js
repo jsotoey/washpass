@@ -33,6 +33,7 @@ export async function GET(req) {
   await check('customers', async () => { await clover.platform('/customers?limit=1'); return {}; });
   await check('orders', async () => { await clover.platform('/orders?limit=1'); return {}; });
   await check('packages', async () => ({ packages: await clover.getPackages() }));
+  await check('employee PINs', async () => clover.employeePinCheck());
   await check('plans', async () => {
     const plans = await clover.getPlans();
     if (plans.length) return { plans };

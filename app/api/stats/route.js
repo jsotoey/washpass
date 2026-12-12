@@ -1,5 +1,6 @@
 import * as clover from '../../../lib/clover';
-import { ok, fail, staffOnly, isOwner } from '../../../lib/api';
+import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
+import { can } from '../../../lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,7 @@ export async function GET(req) {
   try {
     const stats = await clover.weekdayStats(new URL(req.url).searchParams.get('day'));
     // Staff see cars and members, not money
-    if (!isOwner(req)) return ok({ stats: stripMoney(stats), owner: false });
+    if (!can(whoIs(req), 'money', await clover.loadSettings())) return ok({ stats: stripMoney(stats), owner: false });
     return ok({ stats, owner: true });
   } catch (e) { return fail(e); }
 }

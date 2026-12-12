@@ -221,8 +221,19 @@ export default function Counter() {
   if (!pin) {
     return (
       <main className="ct-lock">
-        <form className="ct-card" onSubmit={(e) => { e.preventDefault(); try { localStorage.setItem('wp_pin', pinIn); } catch {} setPin(pinIn); }}>
+        <form className="ct-card" onSubmit={async (e) => {
+          e.preventDefault();
+          setErr('');
+          try {
+            const r = await fetch('/api/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinIn }) });
+            const d = await r.json();
+            if (!d.ok) { setErr(d.error || 'Wrong PIN, try again.'); setPinIn(''); return; }
+            try { localStorage.setItem('wp_pin', d.token || pinIn); localStorage.setItem('wp_role', d.role || 'staff'); localStorage.setItem('wp_name', d.name || ''); } catch {}
+            setPin(d.token || pinIn); setPinIn('');
+          } catch { setErr('No connection. Check the Wi-Fi and try again.'); }
+        }}>
           <h1>Counter · Enter your PIN</h1>
+          {err && <p className="ct-err" role="alert">{err}</p>}
           <input className="ct-field" type="password" inputMode="numeric" autoFocus value={pinIn} onChange={(e) => setPinIn(e.target.value)} aria-label="Staff PIN" />
           <button className="ct-go" type="submit" disabled={!pinIn}>Unlock</button>
         </form>

@@ -7,6 +7,7 @@ import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPl
 import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
+import { can } from '../lib/perms';
 import { ticketCode, barcodeSvg } from '../lib/barcode';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -30,6 +31,8 @@ function getPin() { try { return localStorage.getItem('wp_pin') || ''; } catch {
 function setPinStore(p) { try { localStorage.setItem('wp_pin', p); } catch {} }
 function getRole() { try { return localStorage.getItem('wp_role') || 'owner'; } catch { return 'owner'; } }
 function setRoleStore(r) { try { localStorage.setItem('wp_role', r); } catch {} }
+function getName() { try { return localStorage.getItem('wp_name') || ''; } catch { return ''; } }
+function setNameStore(n) { try { localStorage.setItem('wp_name', n || ''); } catch {} }
 
 // Which wash a plan includes: the package whose words all appear in the
 // plan name ("Super Wash Unlimited" → Super Wash), same rule as the server
@@ -248,6 +251,7 @@ export default function Greeter() {
   // ---- Lock: PIN again after idle time (from Settings), or the Lock button ----
   const [lockMinutes, setLockMinutes] = useState(5);
   const [cfg, setCfg] = useState({}); // wash settings the screen uses (weather, auto-next, upsell)
+  const canDo = (action) => can({ role }, action, cfg);
   const [typing, setTyping] = useState(false); // home: plate box open instead of the big Scan button
   const [scanMode, setScanMode] = useState('scan'); // which tab the find-the-car sheet opens on
   const [reports, setReports] = useState(false); // owner view: chart, past days, every ticket
@@ -296,7 +300,14 @@ export default function Greeter() {
   const dayRef = useRef('');
   dayRef.current = day;
   const [dayTickets, setDayTickets] = useState(null);
+  const [activity, setActivity] = useState(null);
   const shown = day ? (dayTickets || []) : tickets;
+  // Activity log for the day shown in Reports (who changed, deleted, cancelled)
+  useEffect(() => {
+    if (!reports) return;
+    setActivity(null);
+    api(`/api/activity${day ? `?day=${day}` : ''}`).then(setActivity).catch(() => setActivity({ allowed: false, entries: [] }));
+  }, [reports, day, api]);
   useEffect(() => {
     setDayTickets(null);
     if (!day) return;
@@ -462,7 +473,7 @@ export default function Greeter() {
   async function fixTicket(d, how) {
     setDetail((x) => ({ ...x, busy: true }));
     try {
-      await api(`/api/tickets/${d.id}`, { method: 'DELETE' });
+      await api(`/api/tickets/${d.id}?how=${how === 'change' ? 'change' : 'delete'}`, { method: 'DELETE' });
       setDetail(null); setSlip(null); setSent(null);
       loadTickets();
       if (how === 'change') {
@@ -640,7 +651,7 @@ export default function Greeter() {
   return (
     <>
       {(() => {
-        const showWx = wx && (cfg.showWeather === 'all' || (cfg.showWeather !== 'off' && role === 'owner'));
+        const showWx = wx && (cfg.showWeather === 'all' || (cfg.showWeather !== 'off' && role !== 'staff'));
         const waiting = tickets.filter((t) => !t.keys).length; // cars still on the lot
         const goReports = (on) => { window.history.replaceState(null, '', on ? '/?view=reports' : '/'); setReports(on); setDay(''); };
         return (
@@ -666,11 +677,11 @@ export default function Greeter() {
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setFind({ q: '', from: null, results: null, busy: false, err: '' }); }}>🔎 Find by name or phone</button>
                   <a href="/queue">🔑 Return keys</a>
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(true); }}>📅 Past days and reports</button>
-                  {role === 'owner' && <a href="/members">Members</a>}
-                  {role === 'owner' && <a href="/settings">Settings</a>}
+                  {canDo('members') && <a href="/members">Members</a>}
+                  {canDo('settings') && <a href="/settings">Settings</a>}
                   {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
                   <button type="button" onClick={lockNow}>🔒 Lock</button>
-                  <span className="gear-role">Signed in as {role === 'owner' ? 'owner' : 'staff'}</span>
+                  <span className="gear-role">Signed in as {getName() || (role === 'owner' ? 'owner' : 'staff')}{getName() && role !== 'staff' ? ` (${role})` : ''}</span>
                 </div>
               </details>
             </div>
@@ -991,7 +1002,7 @@ export default function Greeter() {
         <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>{day ? `Tickets · ${dayLabel(day)}` : 'Today in Clover'}</h2>
           {day && !dayTickets && <p className="lbl">Loading…</p>}
-          {role === 'owner' && shown.length > 0 && (
+          {canDo('money') && shown.length > 0 && (
             <p className="lbl" style={{ margin: '0 0 6px' }}>{money(shown.filter((t) => t.paid).reduce((a, t) => a + (t.total || 0), 0))} paid</p>
           )}
           {(() => {
@@ -1028,6 +1039,24 @@ export default function Greeter() {
           </div>
           </details>
         </section>
+        )}
+        {reports && activity?.allowed && (
+          <section className="card" style={{ gridColumn: '1 / -1' }}>
+            <h2 className="cond" style={{ margin: '0 0 8px', fontSize: 24 }}>Activity</h2>
+            {!activity.on && <p className="lbl">The activity log needs storage turned on in Vercel (Storage › Upstash Redis). Until then it only goes to the server log.</p>}
+            {activity.on && activity.entries.length === 0 && <p className="lbl">No changes, deletes or cancellations{day ? ' that day' : ' today'}.</p>}
+            <div className="list">
+              {(activity.entries || []).map((a, i) => {
+                const what = { 'ticket.delete': 'deleted the ticket', 'ticket.change': 'changed the ticket', 'plate.change': `moved the membership from ${fmt(a.from || '')}`, 'membership.cancel': 'cancelled the membership', 'membership.restart': 'restarted the membership', 'membership.join': `started ${a.plan || 'a membership'}`, 'card.update': 'put a new card on file' }[a.what] || a.what;
+                return (
+                  <div className="trow act" key={i}>
+                    <span className="p">{fmt(a.plate || '')}</span>
+                    <span className="tdesc"><b>{a.who} {what}</b><small>{new Date(a.t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}{a.before?.items?.length ? ` · was ${a.before.items.join(', ')}` : ''}{a.before?.started ? ` · started ${new Date(Number(a.before.started)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` : ''}</small></span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
 
@@ -1354,7 +1383,7 @@ export default function Greeter() {
               const r = await fetch('/api/pin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pinInput }) });
               const d = await r.json();
               if (d.ok) {
-                setPinStore(pinInput); setErr(''); setRoleStore(d.role || 'owner'); setRole(d.role || 'owner'); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
+                setPinStore(d.token || pinInput); setNameStore(d.name); setErr(''); setRoleStore(d.role || 'owner'); setRole(d.role || 'owner'); lastTap.current = Date.now(); setNeedPin(false); setPinShow(false); loadTickets();
               } else { setPinErr(d.error || 'Wrong PIN, try again.'); setPinInput(''); }
             } catch { setPinErr('No connection. Check the Wi-Fi and try again.'); } finally { setPinBusy(false); }
           }}>

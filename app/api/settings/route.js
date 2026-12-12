@@ -1,5 +1,6 @@
 import * as clover from '../../../lib/clover';
-import { ok, fail, staffOnly, isOwner } from '../../../lib/api';
+import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
+import { can, perms, PERM_LABELS } from '../../../lib/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,18 +10,17 @@ export async function GET(req) {
   if (denied) return denied;
   try {
     const [s, plans] = await Promise.all([clover.loadSettings(true), clover.getPlans().catch(() => [])]);
-    return ok({ settings: s, plans: clover.offered(plans).map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), owner: isOwner(req) });
+    const who = whoIs(req);
+    return ok({ settings: { ...s, perms: perms(s) }, permLabels: PERM_LABELS, plans: clover.offered(plans).map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), owner: can(who, 'settings', s), me: who ? { name: who.name, role: who.role } : null });
   } catch (e) { return fail(e); }
 }
 
 // Owner: save settings. Needs OWNER_PIN when it's set, otherwise the staff PIN.
 export async function PUT(req) {
-  const owner = process.env.OWNER_PIN;
-  if (owner) {
-    if (!isOwner(req)) return ok({ error: 'Owner PIN needed to change settings.' });
-  } else {
-    const denied = staffOnly(req);
-    if (denied) return denied;
-  }
-  try { return ok({ settings: await clover.saveSettings(await req.json()) }); } catch (e) { return fail(e); }
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  try {
+    if (!can(whoIs(req), 'settings', await clover.loadSettings())) return ok({ error: 'Changing settings needs the owner PIN (or a Clover admin).' });
+    return ok({ settings: await clover.saveSettings(await req.json()) });
+  } catch (e) { return fail(e); }
 }
