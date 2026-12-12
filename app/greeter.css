@@ -503,3 +503,4 @@ button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-hei
 .ds-fixrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .ds-fixrow button { min-height: 48px; font-size: 15px; }
 .ds-del { color: #b42318 !important; border-color: #f1b8b2 !important; }
+.ds-fixrow:has(> :only-child) { grid-template-columns: 1fr; }

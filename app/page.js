@@ -1301,7 +1301,9 @@ export default function Greeter() {
 
                   {!detail.paid && !(detail.payments || []).length && detail.tag && (
                     <div className="ds-fixrow">
-                      <button className="ghost" type="button" disabled={detail.busy} onClick={() => fixTicket(detail, 'change')}>Change wash</button>
+                      {(!detail.created || Number(detail.created) >= Date.now() - 20 * 3600000) && !day && (
+                        <button className="ghost" type="button" disabled={detail.busy} onClick={() => { if (reports) { window.history.replaceState(null, '', '/'); setReports(false); } fixTicket(detail, 'change'); }}>Change wash</button>
+                      )}
                       <button className={detail.confirmDel ? 'danger' : 'ghost ds-del'} type="button" disabled={detail.busy}
                         onClick={() => (detail.confirmDel ? fixTicket(detail, 'delete') : setDetail((x) => ({ ...x, confirmDel: true })))}>
                         {detail.busy ? 'Working…' : detail.confirmDel ? 'Tap to delete' : 'Delete'}
