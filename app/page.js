@@ -93,7 +93,8 @@ function Glance({ stats }) {
   const hoursOpen = Array.from({ length: Math.max(1, close - open) }, (_, k) => open + k);
   const at = (h) => ((h - stats.dayStartHour) + 24) % 24;
   const nowWall = (stats.dayStartHour + stats.nowHour) % 24;
-  const top = Math.max(2, ...hoursOpen.map((h) => Math.max(stats.todayHours[at(h)], stats.usualHours[at(h)])));
+  // Usual hours are averages (e.g. 3.67), so round the scale up to a whole car
+  const top = Math.max(2, Math.ceil(Math.max(...hoursOpen.map((h) => Math.max(stats.todayHours[at(h)] || 0, stats.usualHours[at(h)] || 0)))));
   const ticks = [top, Math.round(top / 2)];
   // Peak: the busiest usual hour and its neighbours within 70% of it
   let brk = null;
