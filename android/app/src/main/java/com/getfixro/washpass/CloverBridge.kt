@@ -183,9 +183,67 @@ class CloverBridge(private val activity: MainActivity) {
         cls.getMethod("startScan", android.os.Bundle::class.java).invoke(sc, extras) as? Boolean ?: true
     } catch (e: Throwable) { false }
 
+    // ---------- Who is signed in on the Clover device ----------
+
+    private var employees: Any? = null
+    private var watching = false
+
+    /**
+     * Sends the page the employee signed in on this Clover device, plus a
+     * Clover token for this app so the WashPass server can check it with
+     * Clover (nobody can fake a sign-in by just sending a name).
+     * Result arrives as the "who" event: { ok, id, name, role, owner, token, baseUrl, merchantId }.
+     * Also re-sent whenever someone else signs in on the device.
+     */
+    @JavascriptInterface
+    fun who() {
+        val acct = account()
+        if (acct == null) { activity.toPage("who", JSONObject().put("ok", false).put("error", "Not a Clover device.").toString()); return }
+        Thread {
+            val out = JSONObject()
+            try {
+                val connCls = Class.forName("com.clover.sdk.v3.employees.EmployeeConnector")
+                val listenerCls = Class.forName("com.clover.sdk.v1.ServiceConnector\$OnServiceConnectedListener")
+                val conn = employees ?: connCls.getConstructor(android.content.Context::class.java, Account::class.java, listenerCls)
+                    .newInstance(activity, acct, null).also { employees = it }
+                val emp = connCls.getMethod("getEmployee").invoke(conn)
+                fun get(name: String): Any? = runCatching { emp?.javaClass?.getMethod(name)?.invoke(emp) }.getOrNull()
+                out.put("id", get("getId") as? String)
+                out.put("name", (get("getNickname") as? String)?.takeIf { it.isNotBlank() } ?: (get("getName") as? String) ?: "Staff")
+                out.put("role", get("getRole")?.toString() ?: "EMPLOYEE")
+                out.put("owner", get("getIsOwner") == true)
+                // Tell the page when the signed-in person changes
+                if (!watching) {
+                    val changedCls = Class.forName("com.clover.sdk.v3.employees.EmployeeConnector\$OnActiveEmployeeChangedListener")
+                    val proxy = Proxy.newProxyInstance(changedCls.classLoader, arrayOf(changedCls), InvocationHandler { _, m, _ ->
+                        if (m.name == "onActiveEmployeeChanged") who()
+                        null
+                    })
+                    connCls.getMethod("addOnActiveEmployeeChangedListener", changedCls).invoke(conn, proxy)
+                    watching = true
+                }
+                // Token for this app on this merchant, checked by the WashPass server
+                val authCls = Class.forName("com.clover.sdk.util.CloverAuth")
+                val res = authCls.getMethod("authenticate", android.content.Context::class.java, Account::class.java).invoke(null, activity, acct)
+                fun field(name: String): String? = runCatching { res?.javaClass?.getField(name)?.get(res) as? String }.getOrNull()
+                out.put("token", field("authToken"))
+                out.put("baseUrl", field("baseUrl"))
+                out.put("merchantId", field("merchantId"))
+                val err = field("errorMessage")
+                out.put("ok", out.optString("id").isNotEmpty() && !field("authToken").isNullOrEmpty())
+                if (!out.optBoolean("ok")) out.put("error", err ?: "Couldn't read who is signed in.")
+            } catch (e: Throwable) {
+                out.put("ok", false).put("error", "Couldn't read who is signed in: ${e.cause?.message ?: e.message}")
+            }
+            activity.toPage("who", out.toString())
+        }.start()
+    }
+
     fun close() {
         runCatching { connector?.javaClass?.getMethod("dispose")?.invoke(connector) }
         connector = null
+        runCatching { employees?.javaClass?.getMethod("disconnect")?.invoke(employees) }
+        employees = null; watching = false
     }
 
     private fun fail(orderId: String?, msg: String) = JSONObject()

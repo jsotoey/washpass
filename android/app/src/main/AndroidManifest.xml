@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Lets the app read the Clover account the device is signed in to -->
     <uses-permission android:name="android.permission.GET_ACCOUNTS" />
+    <uses-permission android:name="android.permission.USE_CREDENTIALS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application

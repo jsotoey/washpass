@@ -8,6 +8,7 @@ import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, deviceRole
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
+import useDeviceSignIn from './useDeviceSignIn';
 import { ticketCode, barcodeSvg } from '../lib/barcode';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -258,6 +259,14 @@ export default function Greeter() {
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
   }, []);
+  // Clover devices: signed in as whoever is signed in on the device (no PIN)
+  const devAuth = useDeviceSignIn(({ token, name, role: r }) => {
+    setPinStore(token); setNameStore(name); setRoleStore(r); setRole(r);
+    lastTap.current = Date.now(); setNeedPin(false); loadTickets();
+  });
+  useEffect(() => { if (needPin && devAuth.device) devAuth.refresh(); }, [needPin, devAuth.device]); // eslint-disable-line react-hooks/exhaustive-deps
+  const devAuthRef = useRef(false);
+  devAuthRef.current = Boolean(devAuth.device);
   const canDo = (action) => can({ role }, action, cfg);
   const [typing, setTyping] = useState(false); // home: plate box open instead of the big Scan button
   const [scanMode, setScanMode] = useState('scan'); // which tab the find-the-car sheet opens on
@@ -283,7 +292,7 @@ export default function Greeter() {
   }, [needPin]);
   useEffect(() => {
     const touch = () => { lastTap.current = Date.now(); };
-    const check = () => { if (lockMinutes > 0 && !needPin && Date.now() - lastTap.current > lockMinutes * 60 * 1000) lockNow(); };
+    const check = () => { if (lockMinutes > 0 && !needPin && !devAuthRef.current && Date.now() - lastTap.current > lockMinutes * 60 * 1000) lockNow(); };
     const evs = ['pointerdown', 'keydown', 'touchstart'];
     evs.forEach((e) => window.addEventListener(e, touch, { passive: true }));
     // The iPad pauses timers while asleep, so also check when it wakes up
@@ -688,8 +697,8 @@ export default function Greeter() {
                   {canDo('members') && <a href="/members">Members</a>}
                   {canDo('settings') && <a href="/settings">Settings</a>}
                   {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
-                  <button type="button" onClick={lockNow}>🔒 Lock</button>
-                  <span className="gear-role">Signed in as {getName() || (role === 'owner' ? 'owner' : 'staff')}{getName() && role !== 'staff' ? ` (${role})` : ''}</span>
+                  {!devAuth.device && <button type="button" onClick={lockNow}>🔒 Lock</button>}
+                  <span className="gear-role">{devAuth.device ? 'Clover device · ' : ''}Signed in as {getName() || (role === 'owner' ? 'owner' : 'staff')}{getName() && role !== 'staff' ? ` (${role})` : ''}</span>
                 </div>
               </details>
             </div>
@@ -1383,7 +1392,7 @@ export default function Greeter() {
         </div>
       )}
 
-      {needPin && (
+      {needPin && devAuth.device !== null && !devAuth.device && (
         <div className="modal lockscreen" role="dialog" aria-modal="true">
           <div className="lock-top">
             <div className="lock-brand cond"><i />WashPass</div>
@@ -1410,6 +1419,7 @@ export default function Greeter() {
             <input className="lock-input" type={pinShow ? 'text' : 'password'} inputMode={touch ? 'none' : 'numeric'} value={pinInput} autoFocus aria-label="Your PIN"
               onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinErr(''); }} />
             {pinErr && <p className="err" role="alert" style={{ margin: '6px 0 0', textAlign: 'center' }}>{pinErr}</p>}
+            {devAuth.error && !pinErr && <p className="lbl" style={{ margin: '6px 0 0', textAlign: 'center' }}>{devAuth.error}</p>}
             <div className="lock-pad">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'show', '0', 'del'].map((k) => (
                 <button key={k} type="button" className={k.length > 1 ? 'lk-fn' : ''} aria-label={k === 'del' ? 'Delete' : k === 'show' ? (pinShow ? 'Hide PIN' : 'Show PIN') : k}

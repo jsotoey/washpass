@@ -8,6 +8,7 @@ import {
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
 import DayPicker, { dayLabel } from '../DayPicker';
+import useDeviceSignIn from '../useDeviceSignIn';
 import './counter.css';
 
 // Sandra's screen at the counter. The customer hands over the paper slip:
@@ -66,6 +67,11 @@ export default function Counter() {
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
   }, []);
+  // Clover devices: signed in as whoever is signed in on the device (no PIN)
+  const devAuth = useDeviceSignIn(({ token, name, role }) => {
+    try { localStorage.setItem('wp_pin', token); localStorage.setItem('wp_role', role); localStorage.setItem('wp_name', name || ''); } catch {}
+    setPin(token);
+  });
   const say = (m) => { setToast(m); setTimeout(() => setToast((t) => (t === m ? '' : t)), 3500); };
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 50);
 
@@ -225,6 +231,7 @@ export default function Counter() {
 
   // ---------- PIN ----------
   if (pin === null) return null;
+  if (!pin && devAuth.device === null) return null; // checking who is signed in on the device
   if (!pin) {
     return (
       <main className="ct-lock">
@@ -241,6 +248,7 @@ export default function Counter() {
         }}>
           <h1>Counter · Enter your PIN</h1>
           {err && <p className="ct-err" role="alert">{err}</p>}
+          {devAuth.error && !err && <p className="ct-sub">{devAuth.error}</p>}
           <input className="ct-field" type="password" inputMode="numeric" autoFocus value={pinIn} onChange={(e) => setPinIn(e.target.value)} aria-label="Staff PIN" />
           <button className="ct-go" type="submit" disabled={!pinIn}>Unlock</button>
         </form>
@@ -269,7 +277,7 @@ export default function Counter() {
               <a href="/?view=reports">📅 Past days and reports</a>
               <a href="/members">Members</a>
               {onDev && <button type="button" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use this device as the greeter</button>}
-              <button type="button" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>🔒 Lock</button>
+              {!devAuth.device && <button type="button" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>🔒 Lock</button>}
             </div>
           </details>
         </div>
