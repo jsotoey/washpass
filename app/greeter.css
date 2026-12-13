@@ -504,3 +504,22 @@ button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-hei
 .ds-fixrow button { min-height: 48px; font-size: 15px; }
 .ds-del { color: #b42318 !important; border-color: #f1b8b2 !important; }
 .ds-fixrow:has(> :only-child) { grid-template-columns: 1fr; }
+
+/* Lock screen (Dec 2026): brand, business, clock, PIN pad */
+.modal.lockscreen { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; overflow-y: auto; padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px); }
+.lock-top { text-align: center; color: #fff; display: grid; gap: 4px; justify-items: center; }
+.lock-brand { display: flex; align-items: center; gap: 10px; font-size: 36px; font-weight: 700; }
+.lock-brand i { width: 26px; height: 26px; border-radius: 8px; background: var(--lime, #c6f432); display: block; }
+.lock-biz { color: #b9cadb; font-size: 17px; font-weight: 600; }
+.lock-clock { margin-top: 6px; display: grid; justify-items: center; }
+.lock-clock b { font-size: 54px; line-height: 1; font-weight: 700; }
+.lock-clock span { color: #b9cadb; font-size: 15px; }
+.lock-card { width: min(380px, 100%); margin: 0; }
+.lock-dots { display: flex; justify-content: center; gap: 12px; margin: 6px 0 2px; }
+.lock-dots span { width: 20px; height: 20px; border-radius: 999px; border: 2px solid #0b2034; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.lock-dots span.on { background: #0b2034; color: #fff; }
+.lock-dots.bad span { border-color: var(--bad, #dc2626); }
+.lock-input { position: absolute; opacity: 0; pointer-events: none; height: 1px; width: 1px; }
+.lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.lock-pad button { min-height: 58px; border-radius: 14px; border: 1.5px solid var(--line, #dde3ea); background: #fff; font: 700 26px 'Barlow Condensed', sans-serif; color: #0b2034; }
+.lock-pad button.lk-fn { font: 600 16px system-ui, sans-serif; color: #475569; background: #f3f6f9; }

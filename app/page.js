@@ -966,8 +966,8 @@ export default function Greeter() {
                   </div>
                   <div className="mem-tools">
                     <button className="linkbtn" type="button" onClick={cardLink}>Update their card</button>
-                    <button className="linkbtn" type="button" onClick={() => setTool({ kind: 'plate', to: '' })}>Change plate</button>
-                    {info.status === 'member' && <button className="linkbtn danger" type="button" onClick={() => setTool({ kind: 'cancel' })}>Cancel membership</button>}
+                    {canDo('changePlate') && <button className="linkbtn" type="button" onClick={() => setTool({ kind: 'plate', to: '' })}>Change plate</button>}
+                    {info.status === 'member' && canDo('cancelMembership') && <button className="linkbtn" type="button" style={{ color: 'var(--bad)' }} onClick={() => setTool({ kind: 'cancel' })}>Cancel membership</button>}
                   </div>
                 </details>
               )}
@@ -1385,7 +1385,12 @@ export default function Greeter() {
 
       {needPin && (
         <div className="modal lockscreen" role="dialog" aria-modal="true">
-          <form className="sheet" onSubmit={async (e) => {
+          <div className="lock-top">
+            <div className="lock-brand cond"><i />WashPass</div>
+            {biz && biz !== 'WashPass' && <div className="lock-biz">{biz}</div>}
+            <LockClock />
+          </div>
+          <form className="sheet lock-card" onSubmit={async (e) => {
             e.preventDefault();
             if (!pinInput || pinBusy) return;
             setPinBusy(true); setPinErr('');
@@ -1397,18 +1402,26 @@ export default function Greeter() {
               } else { setPinErr(d.error || 'Wrong PIN, try again.'); setPinInput(''); }
             } catch { setPinErr('No connection. Check the Wi-Fi and try again.'); } finally { setPinBusy(false); }
           }}>
-            <h3 className="cond" style={{ fontSize: 28, margin: '0 0 8px' }}>Locked · Enter your PIN</h3>
-            <div style={{ position: 'relative' }}>
-              <input className="field" type={pinShow ? 'text' : 'password'} inputMode="numeric" value={pinInput} autoFocus aria-label="Staff PIN"
-                style={{ paddingRight: 70, borderColor: pinErr ? 'var(--bad)' : undefined }}
-                onChange={(e) => { setPinInput(e.target.value); setPinErr(''); }} />
-              <button type="button" className="linkbtn" onClick={() => setPinShow((v) => !v)} aria-label={pinShow ? 'Hide PIN' : 'Show PIN'}
-                style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', textDecoration: 'none' }}>
-                {pinShow ? 'Hide' : 'Show'}
-              </button>
+            <h3 className="cond" style={{ fontSize: 26, margin: '0 0 2px' }}>Sign in</h3>
+            <p className="lbl" style={{ margin: '0 0 10px' }}>Use your Clover employee PIN, the same one you use on the register.{getName() ? ` Last signed in: ${getName()}.` : ''}</p>
+            <div className={`lock-dots ${pinErr ? 'bad' : ''}`} aria-hidden="true">
+              {Array.from({ length: Math.max(4, pinInput.length) }).map((_, i) => <span key={i} className={i < pinInput.length ? 'on' : ''}>{pinShow && pinInput[i] ? pinInput[i] : ''}</span>)}
             </div>
-            {pinErr && <p className="err" role="alert" style={{ marginTop: 8 }}>{pinErr}</p>}
-            <button className="go" type="submit" disabled={pinBusy || !pinInput} style={{ width: '100%', marginTop: 12 }}>{pinBusy ? 'Checking…' : 'Unlock'}</button>
+            <input className="lock-input" type={pinShow ? 'text' : 'password'} inputMode={touch ? 'none' : 'numeric'} value={pinInput} autoFocus aria-label="Your PIN"
+              onChange={(e) => { setPinInput(e.target.value.replace(/\D/g, '').slice(0, 8)); setPinErr(''); }} />
+            {pinErr && <p className="err" role="alert" style={{ margin: '6px 0 0', textAlign: 'center' }}>{pinErr}</p>}
+            <div className="lock-pad">
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'show', '0', 'del'].map((k) => (
+                <button key={k} type="button" className={k.length > 1 ? 'lk-fn' : ''} aria-label={k === 'del' ? 'Delete' : k === 'show' ? (pinShow ? 'Hide PIN' : 'Show PIN') : k}
+                  onClick={() => { setPinErr(''); if (k === 'del') setPinInput((p) => p.slice(0, -1)); else if (k === 'show') setPinShow((v) => !v); else setPinInput((p) => (p + k).slice(0, 8)); }}>
+                  {k === 'del' ? '⌫' : k === 'show' ? (pinShow ? 'Hide' : 'Show') : k}
+                </button>
+              ))}
+            </div>
+            <button className="go" type="submit" disabled={pinBusy || !pinInput} style={{ width: '100%', marginTop: 12, minHeight: 58, fontSize: 20 }}>{pinBusy ? 'Checking…' : 'Unlock'}</button>
+            <p className="lbl" style={{ margin: '10px 0 0', textAlign: 'center', fontSize: 13 }}>
+              Forgot your PIN? Ask a manager; PINs are set in Clover.{lockMinutes > 0 ? ` Locks after ${lockMinutes} min of no use.` : ''}
+            </p>
           </form>
         </div>
       )}
@@ -1461,5 +1474,17 @@ export default function Greeter() {
         </div>
       )}
     </>
+  );
+}
+
+// Time and date on the lock screen, ticking every 20 seconds
+function LockClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 20000); return () => clearInterval(t); }, []);
+  return (
+    <div className="lock-clock">
+      <b className="cond">{now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</b>
+      <span>{now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'America/New_York' })}</span>
+    </div>
   );
 }
