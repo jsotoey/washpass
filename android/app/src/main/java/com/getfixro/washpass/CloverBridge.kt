@@ -62,11 +62,42 @@ class CloverBridge(private val activity: MainActivity) {
         }
     }
 
+    /**
+     * Card payment straight on Clover's secure card screen for the ticket
+     * (tap, dip or swipe), applied to that same Clover order.
+     */
+    @JavascriptInterface
+    fun payCard(orderId: String, amount: Long) {
+        activity.runOnUiThread {
+            try {
+                val intents = Class.forName("com.clover.sdk.v1.Intents")
+                fun f(n: String) = intents.getField(n).get(null) as String
+                val i = Intent(f("ACTION_SECURE_PAY"))
+                    .putExtra(f("EXTRA_AMOUNT"), amount)
+                    .putExtra(f("EXTRA_ORDER_ID"), orderId)
+                runCatching {
+                    val entry = intents.getField("CARD_ENTRY_METHOD_ALL").getInt(null)
+                    i.putExtra(f("EXTRA_CARD_ENTRY_METHODS"), entry)
+                }
+                pendingPayOrder = orderId
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(i, REQ_PAY)
+            } catch (e: Throwable) {
+                activity.toPage("pay", fail(orderId, "Clover's card screen isn't available on this device (${e.javaClass.simpleName})."))
+            }
+        }
+    }
+
     fun onPayResult(resultCode: Int, data: Intent?) {
         val orderId = pendingPayOrder ?: return
         pendingPayOrder = null
         val out = JSONObject().put("orderId", orderId).put("ok", resultCode == Activity.RESULT_OK)
-        if (resultCode != Activity.RESULT_OK) out.put("error", "Payment was cancelled.")
+        if (resultCode != Activity.RESULT_OK) {
+            // Clover sometimes says why (declined, reader error)
+            val why = data?.extras?.keySet()?.firstOrNull { it.contains("FAIL", true) || it.contains("REASON", true) || it.contains("MESSAGE", true) }
+                ?.let { k -> data.extras?.get(k)?.toString() }
+            out.put("cancelled", why == null).put("error", why ?: "Payment was cancelled.")
+        }
         activity.toPage("pay", out.toString())
     }
 

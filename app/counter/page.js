@@ -4,7 +4,7 @@ import { showPlate, plateKey } from '../../lib/plates';
 import { orderFromCode } from '../../lib/barcode';
 import { slipForDevice } from '../../lib/slip';
 import {
-  inCloverApp, onCloverDevice, payOnDevice, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
+  inCloverApp, onCloverDevice, payOnDevice, canPayCard, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
 import DayPicker, { dayLabel } from '../DayPicker';
@@ -169,11 +169,19 @@ export default function Counter() {
   };
 
   // ---------- Actions ----------
-  const pay = async () => {
+  const pay = async (how = 'card') => {
     if (!ticket?.id) return;
+    if (how === 'cash') {
+      setBusy('cash'); setErr('');
+      try {
+        const r = await api(`/api/tickets/${ticket.id}?action=cash`, { method: 'POST' });
+        say(`${showPlate(ticket.plate)} paid ${money(r.amount)} cash`); loadQueue(); setTimeout(clear, 1200);
+      } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(''); }
+      return;
+    }
     if (!onDev) { say('Take payment on the Clover: Orders, then this plate.'); return; }
     setBusy('pay'); setErr('');
-    const r = await payOnDevice(ticket.id);
+    const r = await payOnDevice(ticket.id, how === 'card' && canPayCard() ? due : null);
     setBusy('');
     if (r && r.ok) { say(`${showPlate(ticket.plate)} paid`); loadQueue(); setTimeout(clear, 1200); }
     else if (r && r.cancelled) say('Payment cancelled');
@@ -404,9 +412,15 @@ export default function Counter() {
               {info && !join && note === null && !confirmCancel && (
                 <div className="ct-actions">
                   {ticket && !ticket.paid && (
-                    <button type="button" className="ct-pay" onClick={pay} disabled={busy === 'pay'}>
-                      {busy === 'pay' ? 'On the card screen…' : onDev ? `Pay ${money(due)}` : `Pay ${money(due)} in Clover Orders`}
-                    </button>
+                    <>
+                      <button type="button" className="ct-pay" onClick={() => pay('card')} disabled={busy === 'pay'}>
+                        {busy === 'pay' ? 'On the card screen…' : onDev ? `Card ${money(due)}` : `Pay ${money(due)} in Clover Orders`}
+                      </button>
+                      <div className="ct-row2">
+                        <button type="button" className="ct-ghost dark" onClick={() => pay('cash')} disabled={busy === 'cash'}>{busy === 'cash' ? 'Recording…' : `Cash ${money(due)}`}</button>
+                        {onDev && <button type="button" className="ct-ghost dark" onClick={() => pay('clover')}>Other ways</button>}
+                      </div>
+                    </>
                   )}
                   {(status === 'new' || status === 'regular') && (info.plans || []).length > 0 && (
                     <button type="button" className="ct-join" onClick={() => setJoin({ step: 'pick', planId: (ticket?.joinPlan && info.plans.find((p) => p.name === ticket.joinPlan)?.id) || (info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null), name: info.customer?.name || '', phone: info.customer?.phone || '' })}>

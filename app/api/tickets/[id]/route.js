@@ -55,3 +55,16 @@ export async function PUT(req, { params }) {
   if (denied) return denied;
   try { return ok(await clover.printOrderViaClover(params.id)); } catch (e) { return fail(e); }
 }
+
+// Counter took cash for this ticket: record it in Clover
+export async function POST(req, { params }) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  const action = new URL(req.url).searchParams.get('action');
+  if (action !== 'cash') return ok({ error: 'Unknown action' });
+  try {
+    const r = await clover.payCash(params.id);
+    await logActivity(whoIs(req), 'ticket.cash', { orderId: params.id, amount: r.amount });
+    return ok(r);
+  } catch (e) { return fail(e); }
+}
