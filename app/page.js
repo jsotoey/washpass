@@ -1395,6 +1395,7 @@ export default function Greeter() {
       {needPin && devAuth.device !== null && !devAuth.device && (
         <div className="modal lockscreen" role="dialog" aria-modal="true">
           <div className="lock-top">
+            <img src="/washpass-logo.png" alt="" width="96" height="96" style={{ borderRadius: 22, display: "block", margin: "0 auto 10px" }} />
             <div className="lock-brand cond"><i />WashPass</div>
             {biz && biz !== 'WashPass' && <div className="lock-biz">{biz}</div>}
             <LockClock />
