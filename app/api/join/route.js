@@ -5,6 +5,7 @@ import { ok, fail, staffOnly } from '../../../lib/api';
 import { signLink, checkLink, signData } from '../../../lib/sign';
 import { waitUntil } from '@vercel/functions';
 import { walletReady } from '../../../lib/wallet';
+import { ck } from '../../../lib/env';
 
 // Fraud guard. The sign-up page charges a card, which makes it a target for
 // people testing stolen cards. So: only links made by staff at the greeter
@@ -41,7 +42,7 @@ export async function GET(req) {
       // merchant (Apple Pay also needs the domain verified); until then the
       // page shows look-alike buttons that explain they're coming
       wallets: { apple: process.env.APPLE_PAY_LIVE === '1', google: process.env.GOOGLE_PAY_LIVE === '1' },
-      clover: { env: c.env, merchantId: c.mid, publicKey: (process.env.CLOVER_PUBLIC_KEY || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY) || '' },
+      clover: { env: c.env, merchantId: c.mid, publicKey: (ck('CLOVER_PUBLIC_KEY') || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY) || '' },
     });
   } catch (e) {
     return fail(e);

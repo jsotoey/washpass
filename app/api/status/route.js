@@ -1,5 +1,6 @@
 import * as clover from '../../../lib/clover';
 import { ok, staffOnly } from '../../../lib/api';
+import { ck } from '../../../lib/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,7 @@ export async function GET(req) {
       CLOVER_MERCHANT_ID: Boolean(c.mid),
       CLOVER_API_TOKEN: Boolean(c.token),
       CLOVER_PRIVATE_KEY: Boolean(c.priv),
-      CLOVER_PUBLIC_KEY: Boolean((process.env.CLOVER_PUBLIC_KEY || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY)),
+      CLOVER_PUBLIC_KEY: Boolean((ck('CLOVER_PUBLIC_KEY') || process.env.NEXT_PUBLIC_CLOVER_PUBLIC_KEY)),
       CLOVER_PRINT_DEVICE_ID: Boolean(c.printDevice),
     },
     checks: {},

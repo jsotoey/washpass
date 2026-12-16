@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { signPass } from '../../../lib/auth';
+import { ck } from '../../../lib/env';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ const ROLE = (e) => (e.isOwner || ['ADMIN', 'OWNER'].includes(String(e.role || '
 
 export async function POST(req) {
   const b = await req.json().catch(() => ({}));
-  const mid = (process.env.CLOVER_MERCHANT_ID || '').trim();
+  const mid = (ck('CLOVER_MERCHANT_ID') || '').trim();
   const id = String(b.id || '');
   const token = String(b.token || '');
   if (!mid || !/^[A-Z0-9]{8,20}$/i.test(id) || token.length < 8) return NextResponse.json({ ok: false, error: 'Missing device sign-in details.' }, { status: 400 });
