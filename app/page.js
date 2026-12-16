@@ -538,7 +538,16 @@ export default function Greeter() {
       const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, pitch: !opts.joinPlan && cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null, join: opts.joinPlan || null };
       setSlip(newSlip);
       // The device prints its own slip with the ticket barcode for the counter
-      if (devPrint) { const why = printSlipWhy(slipForDevice(newSlip, biz)); if (why) setSent((x) => (x && x.id === sentId ? { ...x, state: 'noprint', printError: why } : x)); else setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing' } : x)); }
+      if (devPrint) {
+        const why = printSlipWhy(slipForDevice(newSlip, biz));
+        if (!why) setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing' } : x));
+        else {
+          // The app couldn't print itself: have Clover print its order slip on this device instead
+          api(`/api/tickets/${d.orderId}`, { method: 'PUT' })
+            .then(() => setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing', printNote: `Printed by Clover (no barcode; WashPass printer: ${why})` } : x)))
+            .catch((e2) => setSent((x) => (x && x.id === sentId ? { ...x, state: 'noprint', printError: `${why}; Clover print: ${e2.message.replace(/^[^:]+ failed \(\d+\): /, '')}` } : x)));
+        }
+      }
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
@@ -999,6 +1008,7 @@ export default function Greeter() {
             </p>
             <p className="sent-msg">
               {sent.state === 'printing' && 'Slip printing.'}
+              {sent.printNote && sent.state === 'printing' && sent.printNote}
               {sent.state === 'noprint' && `Ticket is open in Clover, but the slip didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip if they want paper.`}
             </p>
             {(() => {
@@ -1468,7 +1478,7 @@ export default function Greeter() {
         <button className="printfab" type="button"
           onClick={() => {
             if (!onDev) return window.print();
-            { const why = printSlipWhy(slipForDevice(slip, biz)); setToast(why ? `Couldn't print: ${why}` : 'Slip sent to printer'); }
+            { const why = printSlipWhy(slipForDevice(slip, biz)); if (!why) setToast('Slip sent to printer'); else if (slip.orderId) api(`/api/tickets/${slip.orderId}`, { method: 'PUT' }).then(() => setToast('Printed by Clover (no barcode)')).catch((e2) => setToast(`Couldn't print: ${why}; ${e2.message}`)); else setToast(`Couldn't print: ${why}`); }
           }}
           title={onDev ? 'Print this ticket on the Clover printer' : 'Print this ticket on an AirPrint printer'}>
           Print slip · {fmt(slip.plate)}

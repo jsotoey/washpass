@@ -47,3 +47,11 @@ export async function PATCH(req, { params }) {
   if (denied) return denied;
   try { return ok(await clover.unfire(params.id)); } catch (e) { return fail(e); }
 }
+
+// Print the ticket through Clover's own print queue (to this account's
+// device). Used when the WashPass app can't reach the device printer itself.
+export async function PUT(req, { params }) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  try { return ok(await clover.printOrderViaClover(params.id)); } catch (e) { return fail(e); }
+}
