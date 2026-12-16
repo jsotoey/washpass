@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
-import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, deviceRole, setDeviceRole } from '../lib/native';
+import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
@@ -540,7 +540,7 @@ export default function Greeter() {
       // The device prints its own slip with the ticket barcode for the counter
       if (devPrint) {
         const why = printSlipWhy(slipForDevice(newSlip, biz));
-        if (!why) setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing' } : x));
+        if (!why) setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing', printNote: printNote() || null } : x));
         else {
           // The app couldn't print itself: have Clover print its order slip on this device instead
           api(`/api/tickets/${d.orderId}`, { method: 'PUT' })
@@ -1478,7 +1478,7 @@ export default function Greeter() {
         <button className="printfab" type="button"
           onClick={() => {
             if (!onDev) return window.print();
-            { const why = printSlipWhy(slipForDevice(slip, biz)); if (!why) setToast('Slip sent to printer'); else if (slip.orderId) api(`/api/tickets/${slip.orderId}`, { method: 'PUT' }).then(() => setToast('Printed by Clover (no barcode)')).catch((e2) => setToast(`Couldn't print: ${why}; ${e2.message}`)); else setToast(`Couldn't print: ${why}`); }
+            { const why = printSlipWhy(slipForDevice(slip, biz)); if (!why) setToast(printNote() || 'Slip sent to printer'); else if (slip.orderId) api(`/api/tickets/${slip.orderId}`, { method: 'PUT' }).then(() => setToast('Printed by Clover (no barcode)')).catch((e2) => setToast(`Couldn't print: ${why}; ${e2.message}`)); else setToast(`Couldn't print: ${why}`); }
           }}
           title={onDev ? 'Print this ticket on the Clover printer' : 'Print this ticket on an AirPrint printer'}>
           Print slip · {fmt(slip.plate)}

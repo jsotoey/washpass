@@ -127,6 +127,10 @@ export default function Counter() {
     if (!text) return;
     const fromCode = orderFromCode(text);
     if (fromCode) { setQ(''); return open({ orderId: fromCode }); }
+    // Short ticket ref printed on the slip (last 6 of the order id)
+    const ref = text.toUpperCase().replace(/\s+/g, '');
+    const byRef = /^[0-9A-Z]{6}$/.test(ref) && (queue || []).find((t) => String(t.id).toUpperCase().endsWith(ref));
+    if (byRef) { setQ(''); return open({ orderId: byRef.id }); }
     if (looksLikePlate(text) && !/^\d{7,}$/.test(text)) {
       setQ('');
       return open({ plate: plateKey(text.replace(/\s+/g, '')) });

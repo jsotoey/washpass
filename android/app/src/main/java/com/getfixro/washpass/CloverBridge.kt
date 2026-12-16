@@ -179,7 +179,7 @@ class CloverBridge(private val activity: MainActivity) {
                 val o = arr.opt(i)
                 lines.add(if (o is JSONObject) o.optString("t") else o.toString())
             }
-            data.optString("code").takeIf { it.isNotBlank() }?.let { lines.add(""); lines.add("Ticket # $it") }
+            (data.optString("ref").ifBlank { data.optString("code") }).takeIf { it.isNotBlank() }?.let { lines.add(""); lines.add("Ticket $it") }
             val builderCls = Class.forName("com.clover.sdk.v1.printer.job.TextPrintJob\$Builder")
             val builder = builderCls.getConstructor().newInstance()
             builderCls.getMethod("lines", List::class.java).invoke(builder, lines)

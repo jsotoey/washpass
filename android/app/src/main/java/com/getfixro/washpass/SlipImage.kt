@@ -16,7 +16,7 @@ object SlipImage {
     fun render(o: JSONObject): Bitmap {
         val lines = o.optJSONArray("lines")
         val bars = o.optString("bars", "")
-        val code = o.optString("code", "")
+        val code = o.optString("ref", "").ifBlank { o.optString("code", "") }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textAlign = Paint.Align.CENTER }
 
         // Measure first
@@ -32,7 +32,7 @@ object SlipImage {
         if (bars.isNotEmpty()) h += 16 + BAR_HEIGHT + 30
         h += 24
 
-        val bmp = Bitmap.createBitmap(WIDTH, h, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(WIDTH, h, Bitmap.Config.RGB_565)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         var y = 12f
@@ -53,8 +53,8 @@ object SlipImage {
                 if (ch == '1') c.drawRect((x0 + i * MODULE).toFloat(), y, (x0 + (i + 1) * MODULE).toFloat(), y + BAR_HEIGHT, barPaint)
             }
             y += BAR_HEIGHT + 24
-            paint.textSize = 18f; paint.typeface = Typeface.MONOSPACE
-            c.drawText(code, WIDTH / 2f, y, paint)
+            paint.textSize = 24f; paint.typeface = Typeface.MONOSPACE
+            c.drawText("Ticket $code", WIDTH / 2f, y, paint)
         }
         return bmp
     }
