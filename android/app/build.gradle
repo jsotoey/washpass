@@ -12,8 +12,8 @@ android {
         // Clover Mini 2 / Flex 3 run Android 7.1 (API 25); newer devices are higher
         minSdk 25
         targetSdk 33
-        versionCode 4
-        versionName '0.3.0'
+        versionCode 5
+        versionName '0.3.1'
         // The WashPass site the app opens. Override with -PwashpassUrl=...
         buildConfigField 'String', 'WASHPASS_URL', "\"${project.findProperty('washpassUrl') ?: 'https://washpass-two.vercel.app'}\""
         // Clover remote app id (RAID) of the WashPass private app
@@ -22,9 +22,22 @@ android {
 
     buildFeatures { buildConfig true }
 
+    // Release key for Clover (kept out of git): -PkeystoreFile=... -PkeystorePass=...
+    signingConfigs {
+        release {
+            if (project.findProperty('keystoreFile')) {
+                storeFile file(project.findProperty('keystoreFile'))
+                storePassword project.findProperty('keystorePass')
+                keyAlias project.findProperty('keyAlias') ?: 'washpass'
+                keyPassword project.findProperty('keystorePass')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
+            if (project.findProperty('keystoreFile')) signingConfig signingConfigs.release
         }
     }
     compileOptions {
