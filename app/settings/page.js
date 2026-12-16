@@ -16,6 +16,7 @@ export default function Settings() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [cleanup, setCleanup] = useState(null); // null | 'ask' | 'running' | result
+  const [copy, setCopy] = useState(null); // export/import status
 
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': pin() } }).then((r) => r.json()).then((d) => {
@@ -167,6 +168,43 @@ export default function Settings() {
                 {[0, 2, 5, 10, 15, 30].map((m) => <option key={m} value={m}>{m ? `${m} minutes` : 'None'}</option>)}
               </select>
             </label>
+
+            <h3 className="cond">Copy this setup</h3>
+            <div className="set-row" style={{ display: 'block' }}>
+              <span><b>Export or import the wash setup</b><small>Wash packages and prices, vehicle sizes, floor mats, membership plans and these settings. Use it to move to a new Clover account (test or a new wash). Never copies customers, cards or payments.</small></span>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="ghost" onClick={async () => {
+                  setCopy({ busy: 'Exporting…' });
+                  try {
+                    const r = await fetch('/api/setup', { headers: { 'x-staff-pin': pin(), 'x-owner-pin': ownerPin } });
+                    const d = await r.json();
+                    if (d.error) throw new Error(d.error);
+                    const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
+                    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `washpass-setup-${d.from?.env || 'export'}.json`; a.click();
+                    setCopy({ msg: `Exported ${d.washes.length} washes, ${d.plans.length} plans${d.sizes ? `, ${d.sizes.options.length} sizes` : ''}.` });
+                  } catch (e2) { setCopy({ err: e2.message }); }
+                }}>Export setup</button>
+                <label className="ghost" style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>
+                  Import setup…
+                  <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={async (e) => {
+                    const f = e.target.files?.[0]; e.target.value = '';
+                    if (!f) return;
+                    setCopy({ busy: 'Importing…' });
+                    try {
+                      const body = await f.text();
+                      const r = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin(), 'x-owner-pin': ownerPin }, body });
+                      const d = await r.json();
+                      if (d.error) throw new Error(d.error);
+                      setCopy({ list: d.report });
+                    } catch (e2) { setCopy({ err: e2.message }); }
+                  }} />
+                </label>
+              </div>
+              {copy?.busy && <p className="lbl">{copy.busy}</p>}
+              {copy?.msg && <p className="lbl">{copy.msg}</p>}
+              {copy?.err && <p className="err">{copy.err}</p>}
+              {copy?.list && <ul className="lbl" style={{ margin: '8px 0 0', paddingLeft: 18 }}>{copy.list.map((x, i) => <li key={i}>{x}</li>)}</ul>}
+            </div>
 
             <h3 className="cond">Test data</h3>
             <div className="set-row" style={{ display: 'block' }}>
