@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
-import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, deviceRole, setDeviceRole } from '../lib/native';
+import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
@@ -506,13 +506,14 @@ export default function Greeter() {
     }
   }
 
-  async function startTicket() {
+  async function startTicket(opts = {}) {
     // Clear the screen right away so the greeter can take the next car; the
     // ticket finishes in the background (Clover re-checks every rule, ~5-8s).
     // If it fails, the car comes back on screen with the reason.
     const saved = { info, plate, pkg, size, payFull };
     const devPrint = onDev && onCloverDevice();
-    const body = JSON.stringify({ plate: info.plate, packageName: pkg, payFull, sizeId: size, mats, localPrint: devPrint });
+    const wantPkg = opts.packageName || pkg;
+    const body = JSON.stringify({ plate: info.plate, packageName: wantPkg, payFull, sizeId: size, mats, localPrint: devPrint, joinPlan: opts.joinPlan || null });
     const care = info.careNote || null;
     const note = info.status === 'member' ? (info.membership?.planName || 'Member') : `Loyalty ${Math.min(info.loyaltyWashes || 10, (info.punches || 0) + (info.pendingPunches || 0) + 1)} of ${info.loyaltyWashes || 10}`;
     setErr('');
@@ -534,10 +535,10 @@ export default function Greeter() {
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
       setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
-      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, pitch: cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null };
+      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, pitch: !opts.joinPlan && cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null, join: opts.joinPlan || null };
       setSlip(newSlip);
       // The device prints its own slip with the ticket barcode for the counter
-      if (devPrint && !printSlipOnDevice(slipForDevice(newSlip, biz))) setSent((x) => (x && x.id === sentId ? { ...x, state: 'noprint', printError: 'device printer' } : x));
+      if (devPrint) { const why = printSlipWhy(slipForDevice(newSlip, biz)); if (why) setSent((x) => (x && x.id === sentId ? { ...x, state: 'noprint', printError: why } : x)); else setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing' } : x)); }
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
@@ -617,13 +618,17 @@ export default function Greeter() {
     let stop = false;
     let seenAt = null;
     let fellBack = false;
-    const finish = async (ticket) => {
+    const finish = async (ticket, orderId = null) => {
       stop = true;
       let d = null;
       try { d = await api(`/api/lookup?plate=${encodeURIComponent(plateNow)}`); } catch {}
       if (d) { setInfo(d); setPkg(d.membership?.covers || d.packages?.[0]?.name); }
-      setSlip({ plate: plateNow, pkg: d?.membership?.covers || '', due: 0, tag: 'MEMBER', time: Date.now(), care: d?.careNote || null, note: d?.membership?.planName || 'Member' });
-      setJoin((j) => (j ? { ...j, step: 'done', planName: d?.membership?.planName || j.planName, ticket, due: 0 } : j));
+      const memberSlip = { orderId, plate: plateNow, pkg: d?.membership?.covers || '', due: 0, tag: 'MEMBER', time: Date.now(), care: d?.careNote || null, note: d?.membership?.planName || 'Member' };
+      setSlip(memberSlip);
+      // New member gets their slip from the Flex too
+      let printErr = '';
+      if (onDev && onCloverDevice()) printErr = printSlipWhy(slipForDevice(memberSlip, biz));
+      setJoin((j) => (j ? { ...j, step: 'done', planName: d?.membership?.planName || j.planName, ticket, due: 0, printErr } : j));
       loadTickets();
     };
     const tick = async () => {
@@ -631,15 +636,15 @@ export default function Greeter() {
       try {
         const w = await api(`/api/join?watch=${encodeURIComponent(plateNow)}`);
         if (stop) return;
-        if (w.memberTicket) return finish('printed');
+        if (w.memberTicket) return finish('printed', w.ticketId);
         if (w.signedUp) {
           if (!seenAt) { seenAt = Date.now(); setJoin((j) => (j ? { ...j, landed: true } : j)); }
           if (!fellBack && Date.now() - seenAt > 10000) {
             fellBack = true;
             try {
               const d = await api(`/api/lookup?plate=${encodeURIComponent(plateNow)}`);
-              await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: plateNow, packageName: d.membership?.covers, payFull: false, sizeId: size, mats }) });
-              return finish('printed');
+              const t = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ plate: plateNow, packageName: d.membership?.covers, payFull: false, sizeId: size, mats, localPrint: onDev && onCloverDevice() }) });
+              return finish('printed', t.orderId);
             } catch (e) {
               if (/Daily limit/.test(e.message)) return finish('printed');
               stop = true;
@@ -1335,11 +1340,11 @@ export default function Greeter() {
             {join.step === 'plan' && (
               <>
                 <h3 className="cond" style={{ fontSize: 28, margin: '0 0 4px' }}>Join for {fmt(info.plate)}</h3>
-                <p className="lbl">Pick the plan. The customer pays on their own phone.</p>
+                <p className="lbl">{cfg.joinAt === 'phone' ? 'Pick the plan. The customer pays on their own phone.' : 'Pick the plan. The slip goes to the counter, where they dip their card to join.'}</p>
                 <div className="plans">
                   {info.plans.length === 0 && <div className="err">No membership plans found in Clover. Create one under Recurring Payments.</div>}
                   {info.plans.map((p) => (
-                    <button key={p.id} type="button" onClick={() => showQR(p.id)}>
+                    <button key={p.id} type="button" onClick={() => (cfg.joinAt === 'phone' ? showQR(p.id) : (setJoin(null), startTicket({ joinPlan: p.name, packageName: p.covers || pkg })))}>
                       <span>{p.name}</span><b>{money(p.amount)}/mo</b>
                     </button>
                   ))}
@@ -1384,6 +1389,7 @@ export default function Greeter() {
                 {!join.ticket && !info?.memberWashUsed && (
                   <button className="go" type="button" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setJoin(null); startTicket(); }}>Print today&apos;s member ticket</button>
                 )}
+                {join.printErr && <p className="err">Slip didn&apos;t print: {join.printErr}</p>}
                 {join.ticket === 'failed' && <p className="err">Couldn&apos;t start the ticket: {join.ticketErr}. Tap Next car, look up the plate and start it.</p>}
                 <button className="go" type="button" style={{ width: '100%' }} onClick={() => { setJoin(null); if (join.ticket === 'printed' || join.ticket === 'made') clear(); }}>{join.ticket === 'printed' || join.ticket === 'made' ? 'Next car' : 'Back to ticket'}</button>
               </>
@@ -1462,7 +1468,7 @@ export default function Greeter() {
         <button className="printfab" type="button"
           onClick={() => {
             if (!onDev) return window.print();
-            setToast(printSlipOnDevice(slipForDevice(slip, biz)) ? 'Slip sent to printer' : "Couldn't reach the printer");
+            { const why = printSlipWhy(slipForDevice(slip, biz)); setToast(why ? `Couldn't print: ${why}` : 'Slip sent to printer'); }
           }}
           title={onDev ? 'Print this ticket on the Clover printer' : 'Print this ticket on an AirPrint printer'}>
           Print slip · {fmt(slip.plate)}

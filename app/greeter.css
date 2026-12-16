@@ -523,3 +523,11 @@ button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-hei
 .lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .lock-pad button { min-height: 58px; border-radius: 14px; border: 1.5px solid var(--line, #dde3ea); background: #fff; font: 700 26px 'Barlow Condensed', sans-serif; color: #0b2034; }
 .lock-pad button.lk-fn { font: 600 16px system-ui, sans-serif; color: #475569; background: #f3f6f9; }
+
+/* Narrow screens (Flex, phones): Look up gets its own row so the plate box
+   has room for a full 8-character plate */
+@media (max-width: 600px) {
+  .plate-row { grid-template-columns: auto 1fr; }
+  .plate-row .plate-go { grid-column: 1 / -1; height: 52px; font-size: 20px; }
+  .platein2 { font-family: 'Barlow Condensed', sans-serif; font-size: 34px; letter-spacing: .02em; padding: 0 84px 0 8px; }
+}

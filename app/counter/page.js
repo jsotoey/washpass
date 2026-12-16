@@ -4,7 +4,7 @@ import { showPlate, plateKey } from '../../lib/plates';
 import { orderFromCode } from '../../lib/barcode';
 import { slipForDevice } from '../../lib/slip';
 import {
-  inCloverApp, onCloverDevice, payOnDevice, saveCardOnDevice, printSlipOnDevice,
+  inCloverApp, onCloverDevice, payOnDevice, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
 import DayPicker, { dayLabel } from '../DayPicker';
@@ -226,7 +226,7 @@ export default function Counter() {
   const reprint = () => {
     if (!ticket) return;
     const slip = { orderId: ticket.id, plate: ticket.plate, pkg: ticket.lines.map((l) => l.name).join(', '), due: ticket.total ?? ticket.beforeTax, tag: ticket.tag, time: ticket.created, care: info?.careNote || null, note: '' };
-    say(printSlipOnDevice(slipForDevice(slip, 'Car Wash')) ? 'Slip sent to printer' : "Couldn't reach the printer");
+    { const why = printSlipWhy(slipForDevice(slip, 'Car Wash')); say(why ? `Couldn't print: ${why}` : 'Slip sent to printer'); }
   };
 
   // ---------- PIN ----------
@@ -369,6 +369,7 @@ export default function Counter() {
               {/* Things to say or know, in order of importance */}
               {info && (
                 <div className="ct-mention">
+                  {ticket?.joinPlan && status !== 'member' && <p className="good"><b>Joining {ticket.joinPlan}.</b> Tap Start membership and have them dip their card. Today&apos;s wash is included.</p>}
                   {status === 'payfail' && <p className="bad"><b>Monthly charge was declined.</b> Ask for a new card, then tap Update card. Their membership turns back on.</p>}
                   {info.memberWashUsed && <p className="bad"><b>Already used today's member wash</b> ({info.memberWashesToday}/{info.dailyLimit}). This one is at the regular price.</p>}
                   {freeReady && <p className="good"><b>Free wash earned!</b> {info.punches} of {L} washes. Tell them it's on the house.</p>}
@@ -404,7 +405,7 @@ export default function Counter() {
                     </button>
                   )}
                   {(status === 'new' || status === 'regular') && (info.plans || []).length > 0 && (
-                    <button type="button" className="ct-join" onClick={() => setJoin({ step: 'pick', planId: info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null, name: info.customer?.name || '', phone: info.customer?.phone || '' })}>
+                    <button type="button" className="ct-join" onClick={() => setJoin({ step: 'pick', planId: (ticket?.joinPlan && info.plans.find((p) => p.name === ticket.joinPlan)?.id) || (info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null), name: info.customer?.name || '', phone: info.customer?.phone || '' })}>
                       Start membership
                     </button>
                   )}

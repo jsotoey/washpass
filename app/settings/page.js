@@ -60,6 +60,14 @@ export default function Settings() {
 
 
             <label className="set-row">
+              <span><b>Where new members sign up</b><small>At the counter: the greeter prints a slip marked with the plan, the cashier scans it and the customer dips their card. On their phone: the greeter shows a QR code and the customer enters their card themselves (more self-serve).</small></span>
+              <select className="field" value={s.joinAt === 'phone' ? 'phone' : 'counter'} onChange={(e) => set('joinAt', e.target.value)}>
+                <option value="counter">At the counter (slip + card dip)</option>
+                <option value="phone">On their phone (QR code)</option>
+              </select>
+            </label>
+
+            <label className="set-row">
               <span><b>Suggest memberships on the slip</b><small>Prints &ldquo;Ask about Unlimited&rdquo; for regulars who&apos;d save money with a plan, so the cashier can pitch it.</small></span>
               <select className="field" value={s.upsellOnSlip === false ? '0' : '1'} onChange={(e) => set('upsellOnSlip', e.target.value === '1')}>
                 <option value="1">On</option>
