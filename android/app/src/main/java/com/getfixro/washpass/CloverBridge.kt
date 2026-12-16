@@ -33,6 +33,16 @@ class CloverBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun isClover(): Boolean = account() != null
 
+    /** Leaves WashPass for the Clover home screen (WashPass keeps running behind it). */
+    @JavascriptInterface
+    fun exitApp() {
+        activity.runOnUiThread {
+            runCatching {
+                activity.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { activity.moveTaskToBack(true) }
+        }
+    }
+
     @JavascriptInterface
     fun info(): String = JSONObject()
         .put("clover", isClover())

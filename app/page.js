@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
-import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, deviceRole, setDeviceRole } from '../lib/native';
+import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, exitToClover, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
@@ -711,6 +711,7 @@ export default function Greeter() {
                   {canDo('members') && <a href="/members">Members</a>}
                   {canDo('settings') && <a href="/settings">Settings</a>}
                   {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
+                  {onDev && <button type="button" onClick={() => exitToClover()}>⏏ Exit to Clover home</button>}
                   {!devAuth.device && <button type="button" onClick={lockNow}>🔒 Lock</button>}
                   <span className="gear-role">{devAuth.device ? 'Clover device · ' : ''}Signed in as {getName() || (role === 'owner' ? 'owner' : 'staff')}{getName() && role !== 'staff' ? ` (${role})` : ''}</span>
                 </div>

@@ -4,7 +4,7 @@ import { showPlate, plateKey } from '../../lib/plates';
 import { orderFromCode } from '../../lib/barcode';
 import { slipForDevice } from '../../lib/slip';
 import {
-  inCloverApp, onCloverDevice, payOnDevice, canPayCard, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
+  inCloverApp, onCloverDevice, payOnDevice, canPayCard, exitToClover, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
 import DayPicker, { dayLabel } from '../DayPicker';
@@ -289,6 +289,7 @@ export default function Counter() {
               <a href="/?view=reports">📅 Past days and reports</a>
               <a href="/members">Members</a>
               {onDev && <button type="button" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use this device as the greeter</button>}
+              {onDev && <button type="button" onClick={() => exitToClover()}>⏏ Exit to Clover home</button>}
               {!devAuth.device && <button type="button" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>🔒 Lock</button>}
             </div>
           </details>

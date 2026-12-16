@@ -116,6 +116,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Always keep Clover's Back / Home buttons on screen so staff can leave WashPass
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_VISIBLE
+        @Suppress("DEPRECATION")
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
         val f = IntentFilter("com.clover.BarcodeBroadcast")
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(scanReceiver, f, Context.RECEIVER_EXPORTED)
         else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(scanReceiver, f)
