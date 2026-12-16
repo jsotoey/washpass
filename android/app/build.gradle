@@ -11,9 +11,9 @@ android {
         applicationId 'com.getfixro.washpass'
         // Clover Mini 2 / Flex 3 run Android 7.1 (API 25); newer devices are higher
         minSdk 25
-        targetSdk 33
-        versionCode 5
-        versionName '0.3.1'
+        targetSdk 25 // Clover App Market: 25 or lower (v1-only signing)
+        versionCode 6
+        versionName '0.3.2'
         // The WashPass site the app opens. Override with -PwashpassUrl=...
         buildConfigField 'String', 'WASHPASS_URL', "\"${project.findProperty('washpassUrl') ?: 'https://washpass-two.vercel.app'}\""
         // Clover remote app id (RAID) of the WashPass private app
@@ -31,6 +31,11 @@ android {
                 keyAlias project.findProperty('keyAlias') ?: 'washpass'
                 keyPassword project.findProperty('keystorePass')
             }
+            // Clover's App Market accepts only the v1 (JAR) signature scheme
+            enableV1Signing true
+            enableV2Signing false
+            enableV3Signing false
+            enableV4Signing false
         }
     }
 
@@ -41,6 +46,9 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (project.findProperty('keystoreFile')) signingConfig signingConfigs.release
         }
+    }
+    lint {
+        disable 'ExpiredTargetSdkVersion' // not on Google Play; Clover wants target 25
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
