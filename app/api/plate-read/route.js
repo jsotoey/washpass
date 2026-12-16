@@ -39,14 +39,17 @@ export async function POST(req) {
       return area * 4 + (r.score || 0) - Math.hypot(cx, cy);
     };
     const best = (j.results || []).filter((r) => (r.score || 0) >= 0.5).sort((a, b) => rank(b) - rank(a))[0];
+    // Only switch the state when the service is fairly sure: a wrong state
+    // starts a second history for the same car. Unsure = keep the greeter's.
+    const sureState = best?.region?.code && /^us-[a-z]{2}$/.test(best.region.code) && (best.region.score ?? 0) >= 0.6;
     return ok({
       enabled: true,
       plate: best ? String(best.plate || '').toUpperCase() : '',
       score: best?.score ?? null,
       region: best?.region?.code || null,
       // "us-ca" -> "CA" when the service is sure enough of the state
-      state: best?.region?.code && /^us-[a-z]{2}$/.test(best.region.code)
-        ? best.region.code.slice(3).toUpperCase() : null,
+      state: sureState ? best.region.code.slice(3).toUpperCase() : null,
+      stateScore: best?.region?.score ?? null,
     });
   } catch (e) {
     return ok({ enabled: true, error: e.message });

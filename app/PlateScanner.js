@@ -85,15 +85,16 @@ function cropFrame(video) {
   return c;
 }
 
-// The green frame plus a margin, as a JPEG for the plate service. Only what
-// the greeter aimed at: other cars or plates around it are cut out.
+// The green frame plus a margin (incl. the state name above and below), as a
+// JPEG for the plate service. Other cars or plates further out are cut out.
 function frameJpeg(video) {
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   const fw = vw * FRAME_W;
   const fh = fw / FRAME_RATIO;
-  const w = Math.min(vw, fw * 1.15);
-  const h = Math.min(vh, fh * 1.5);
+  // Tall enough to include the state name printed above/below the number
+  const w = Math.min(vw, fw * 1.3);
+  const h = Math.min(vh, fh * 2.4);
   const x = (vw - w) / 2;
   const y = (vh - h) / 2;
   const scale = Math.min(1, 1280 / w);

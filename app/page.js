@@ -1092,7 +1092,7 @@ export default function Greeter() {
             const st = readState && STATES.includes(readState) ? readState : state;
             const p = cleanPlate(read, st);
             setScanning(false); setState(st); setPlate(p);
-            if (!how?.typed) say(`Read ${p}${readState ? ` (${st})` : ''} from the camera. Check it matches the car.`);
+            if (!how?.typed) say(readState ? `Read ${p} (${st}) from the camera. Check it matches the car.` : `Read ${p} from the camera. State not clear, kept ${st}: change it if the plate is from another state.`);
             lookup(p, st);
           }}
         />
