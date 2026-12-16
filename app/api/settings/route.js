@@ -11,7 +11,7 @@ export async function GET(req) {
   try {
     const [s, plans] = await Promise.all([clover.loadSettings(true), clover.getPlans().catch(() => [])]);
     const who = whoIs(req);
-    return ok({ settings: { ...s, perms: perms(s) }, permLabels: PERM_LABELS, plans: clover.offered(plans).map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), owner: can(who, 'settings', s), me: who ? { name: who.name, role: who.role } : null });
+    return ok({ settings: { ...s, perms: perms(s) }, permLabels: PERM_LABELS, plans: clover.offered(plans).map((p) => p.name), ownerPinSet: Boolean(process.env.OWNER_PIN), env: clover.cfg().env, owner: can(who, 'settings', s), me: who ? { name: who.name, role: who.role } : null });
   } catch (e) { return fail(e); }
 }
 

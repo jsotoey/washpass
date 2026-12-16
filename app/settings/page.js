@@ -8,6 +8,7 @@ const hourLabel = (h) => (h === 0 ? 'Midnight' : h < 12 ? `${h} AM` : 'Noon');
 export default function Settings() {
   const [s, setS] = useState(null);
   const [plans, setPlans] = useState([]);
+  const [cfgEnv, setCfgEnv] = useState('');
   const [ownerPinSet, setOwnerPinSet] = useState(false);
   const [permLabels, setPermLabels] = useState({});
   const [me, setMe] = useState(null);
@@ -21,7 +22,7 @@ export default function Settings() {
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': pin() } }).then((r) => r.json()).then((d) => {
       if (d.error) { setErr(d.error === 'Wrong or missing staff PIN' ? 'Open the greeter and enter the staff PIN first.' : d.error); return; }
-      setS(d.settings); setPlans(d.plans); setOwnerPinSet(d.ownerPinSet && !d.owner); setPermLabels(d.permLabels || {}); setMe(d.me);
+      setS(d.settings); setPlans(d.plans); setCfgEnv(d.env || ''); setOwnerPinSet(d.ownerPinSet && !d.owner); setPermLabels(d.permLabels || {}); setMe(d.me);
     }).catch((e) => setErr(e.message));
   }, []);
 
@@ -184,6 +185,15 @@ export default function Settings() {
                     setCopy({ msg: `Exported ${d.washes.length} washes, ${d.plans.length} plans${d.sizes ? `, ${d.sizes.options.length} sizes` : ''}.` });
                   } catch (e2) { setCopy({ err: e2.message }); }
                 }}>Export setup</button>
+                {cfgEnv === 'sandbox' && <button type="button" className="ghost" onClick={async () => {
+                  setCopy({ busy: 'Copying the live setup into the test account…' });
+                  try {
+                    const r = await fetch('/api/setup?copy=live', { method: 'POST', headers: { 'x-staff-pin': pin(), 'x-owner-pin': ownerPin } });
+                    const d = await r.json();
+                    if (d.error) throw new Error(d.error);
+                    setCopy({ list: d.report });
+                  } catch (e2) { setCopy({ err: e2.message }); }
+                }}>Copy from live account</button>}
                 <label className="ghost" style={{ display: 'inline-flex', alignItems: 'center', cursor: 'pointer' }}>
                   Import setup…
                   <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={async (e) => {
