@@ -7,6 +7,7 @@ import {
   inCloverApp, onCloverDevice, payOnDevice, canPayCard, exitToClover, canOpenRegister, payInRegister, canSaleOrder, saleOrderOnDevice, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
+import { useOffline, OfflineBar, localLookup } from '../../lib/offline';
 import SignaturePad from '../SignaturePad';
 import DayPicker, { dayLabel } from '../DayPicker';
 import useDeviceSignIn from '../useDeviceSignIn';
@@ -46,6 +47,8 @@ export default function Counter() {
   const selRef = useRef(null);
   selRef.current = sel;
 
+  const net = useOffline();
+  const [offHit, setOffHit] = useState(null);
   const api = useCallback(async (path, opts = {}) => {
     const r = await fetch(path, { ...opts, cache: 'no-store', headers: { 'Content-Type': 'application/json', 'x-staff-pin': getPin(), ...(opts.headers || {}) } });
     const d = await r.json().catch(() => ({}));
@@ -320,6 +323,17 @@ export default function Counter() {
 
   return (
     <div className="ct">
+      <OfflineBar s={net} />
+      {net.offline && (
+        <div className="ct-offline">
+          <p><b>No internet.</b> Ring each car up in Clover Register: pick the wash from the slip (members: <b>Member Wash $0</b>). Cash and cards still work there. WashPass catches up when the internet is back.</p>
+          {onDev && canOpenRegister() && <button type="button" className="ct-pay" onClick={() => payInRegister('')}>Open Clover Register</button>}
+          <form onSubmit={(e) => { e.preventDefault(); const v = plateKey(e.currentTarget.plate.value.trim().toUpperCase().replace(/\s+/g, '')); const k = (localLookup(v) || {}); setOffHit(v ? { plate: v, status: k.status, plan: k.membership?.planName, covers: k.membership?.covers } : null); }}>
+            <input name="plate" className="ct-field" placeholder="Check a plate (members list on this device)" autoCapitalize="characters" />
+          </form>
+          {offHit && <p>{offHit.plate}: {offHit.status === 'member' ? <b>Member · {offHit.plan}{offHit.covers ? ` (covers ${offHit.covers})` : ''}</b> : offHit.status === 'payfail' ? <b>Membership payment failed: charge regular price</b> : 'Not a member'}</p>}
+        </div>
+      )}
       <header className="ct-bar">
         <div className="ct-brand"><i />WashPass <span>Counter</span></div>
         <div className="ct-bar-r">

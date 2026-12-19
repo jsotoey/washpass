@@ -67,6 +67,20 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Intent.ACTION_VIEW, request.url))
                 return true
             }
+
+            // No internet and WashPass not saved on this device yet: a plain
+            // screen that says what to do, instead of the browser's error page
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                if (!request.isForMainFrame) return
+                val html = """<html><body style="font-family:sans-serif;background:#0c2236;color:#fff;padding:28px;text-align:center">
+                    <h1 style="color:#ffb4a8">OFFLINE</h1>
+                    <p style="font-size:20px">WashPass can't reach the internet.</p>
+                    <p style="font-size:18px">Ring up washes in <b>Clover Register</b>. Members: Member Wash ${'$'}0. Write the plate in the order note.</p>
+                    <p><button style="font-size:20px;padding:14px 26px;border-radius:12px;border:0" onclick="CloverBridge.exitApp()">Go to Clover</button>
+                    <button style="font-size:20px;padding:14px 26px;border-radius:12px;border:0;margin-left:10px" onclick="location.href='${BuildConfig.WASHPASS_URL}/?device=clover'">Try again</button></p>
+                    </body></html>"""
+                view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            }
         }
 
         web.webChromeClient = object : WebChromeClient() {

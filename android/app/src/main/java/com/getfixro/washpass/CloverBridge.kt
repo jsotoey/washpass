@@ -83,7 +83,9 @@ class CloverBridge(private val activity: MainActivity) {
             try {
                 val intents = Class.forName("com.clover.sdk.v1.Intents")
                 fun f(n: String) = intents.getField(n).get(null) as String
-                val i = Intent(f("ACTION_START_REGISTER")).putExtra(f("EXTRA_ORDER_ID"), orderId)
+                val i = Intent(f("ACTION_START_REGISTER"))
+                // Blank order id (offline mode): just open Register for a new sale
+                if (orderId.isNotBlank()) i.putExtra(f("EXTRA_ORDER_ID"), orderId)
                 pendingRegisterOrder = orderId
                 activity.startActivity(i)
             } catch (e: Throwable) {

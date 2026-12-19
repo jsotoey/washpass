@@ -62,3 +62,11 @@ body { padding-bottom: env(safe-area-inset-bottom); }
 button, a, summary, select, [role="button"], label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 button:active:not(:disabled), a[role="button"]:active, summary:active { filter: brightness(.92); transform: translateY(1px); }
 .modal { z-index: 50; }
+
+/* Offline mode */
+.offbar { position: sticky; top: 0; z-index: 60; background: #b42318; color: #fff; font: 600 15px/1.25 Barlow, system-ui, sans-serif; padding: 8px 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; justify-content: center; text-align: center; }
+.offbar b { letter-spacing: .08em; }
+.offbar span { font-weight: 500; opacity: .9; font-size: 13px; }
+.offbar.sync { background: #0c2236; }
+.ct-offline { background: #fff4f2; border: 2px solid #b42318; border-radius: 14px; margin: 12px; padding: 12px 14px; color: #3b0d08; font: 500 16px/1.35 Barlow, system-ui, sans-serif; display: grid; gap: 10px; }
+.ct-offline p { margin: 0; }

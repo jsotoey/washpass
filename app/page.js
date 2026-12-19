@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
+import { useOffline, OfflineBar, localLookup, queueVisit, isNetError, reportNetError, reportNetOk } from '../lib/offline';
 import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, exitToClover, onHardwareKey, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
@@ -66,6 +67,7 @@ function price(info, pkgName) {
     const due = Math.max(0, pkg.price - Math.min(pkg.price, cov.price));
     return { due, note: due > 0 ? `Free ${cov.name}, pays the upgrade` : `Free wash (${L} paid)` };
   }
+  if (info.offline) return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : 'Offline: loyalty punches not checked' };
   return { due: pkg.price, note: info.status === 'payfail' ? 'Membership payment failed: regular price' : `Punch ${Math.min(L, info.punches + (info.pendingPunches || 0) + 1)} of ${L}` };
 }
 
@@ -238,6 +240,11 @@ export default function Greeter() {
   const inputRef = useRef(null);
   const toastTimer = useRef(null);
 
+  const net = useOffline();
+  const netRef = useRef(net);
+  netRef.current = net;
+  // Offline: the camera stays available but the plate box opens on Type
+  const scanWay = (m) => (netRef.current.offline && m === 'scan' ? 'type' : m);
   const api = useCallback(async (path, opts = {}) => {
     const res = await fetch(path, {
       ...opts,
@@ -455,7 +462,7 @@ export default function Greeter() {
     if (needPin || !autoScanOn()) return;
     let fresh = true;
     try { fresh = !sessionStorage.getItem('wp-launched'); sessionStorage.setItem('wp-launched', '1'); } catch {}
-    if (fresh && !infoRef.current) { setKpOpen(false); setScanMode('scan'); setScanning(true); }
+    if (fresh && !infoRef.current) { setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true); }
   }, [needPin]);
 
 
@@ -473,7 +480,15 @@ export default function Greeter() {
     const q = encodeURIComponent(plateKey(p, st));
     setBusy(true); setErr('');
     try {
-      const d = await api(`/api/lookup?plate=${q}`);
+      let d;
+      if (netRef.current.offline) d = localLookup(plateKey(p, st));
+      else {
+        try { d = await api(`/api/lookup?plate=${q}`); reportNetOk(); } catch (e) {
+          if (!isNetError(e)) throw e;
+          reportNetError(); d = localLookup(plateKey(p, st));
+        }
+      }
+      if (!d) throw new Error('Offline and no member list saved on this device yet. Ring the wash up in Clover Register.');
       setInfo(d);
       setPayFull(false);
       setBlocked(Boolean(d.memberWashUsed));
@@ -510,10 +525,36 @@ export default function Greeter() {
   // plate camera from anywhere in the greeter
   useEffect(() => onHardwareKey((k) => {
     if (typeof window !== 'undefined' && window.localStorage?.getItem('wp_keydebug') === '1') say(`Button: ${k?.name} (${k?.code})`);
-    setKpOpen(false); setScanMode('scan'); setScanning(true);
+    setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true);
   }), []);
 
+  // No internet: print an OFFLINE slip and note the visit; the counter rings
+  // it up in Clover Register (works offline). Sent to WashPass when back online.
+  function startOffline(opts = {}, snap = null) {
+    const i = snap?.info || info; const wantPkg = opts.packageName || snap?.pkg || pkg;
+    const pk = i.packages.find((x) => x.name === wantPkg) || i.packages[0];
+    const member = i.status === 'member';
+    const pr0 = price(i, pk?.name);
+    const sz = (i.sizes || []).find((x) => x.id === (snap?.size ?? size));
+    const due = (member ? pr0.due : pk?.price || 0) + (sz?.price || 0) + mats * (i.matPrice || 100);
+    const tag = member && pr0.due === 0 ? 'MEMBER' : 'PAIDWASH';
+    const ref = queueVisit({ plate: i.plate, pkg: pk?.name, size: sz?.name || null, mats, due, tag, plan: i.membership?.planName || null, join: opts.joinPlan || null });
+    const sl = {
+      plate: i.plate, offline: true, offlineRef: ref, tag, due, time: Date.now(),
+      pkg: [pk?.name, sz && sz.name !== 'Car' ? sz.name : null, mats ? `${mats} mat${mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '),
+      note: member ? (tag === 'MEMBER' ? `${i.membership?.planName || 'Member'}: ring up "Member Wash" $0` : `${i.membership?.planName}: upgrade`) : (i.status === 'payfail' ? 'Membership payment failed' : ''),
+      join: opts.joinPlan || null,
+    };
+    clear(true);
+    setSlip(sl);
+    let why = 'Not on a Clover device';
+    if (onDev && onCloverDevice()) why = printSlipWhy(slipForDevice(sl, biz));
+    setSent({ id: Date.now(), plate: i.plate, state: why ? 'noprint' : 'printing', member: tag === 'MEMBER', washN: 0, L: 0, freeNow: false, pkg: pk?.name, due, printError: why ? `Offline slip not printed: ${why}` : null, printNote: 'OFFLINE: ring up in Clover Register' });
+    say(`Offline ticket ${fmt(i.plate)}: ${sl.pkg}, ${money(due)}. Ring it up in Clover Register.`);
+  }
+
   async function startTicket(opts = {}) {
+    if (netRef.current.offline || info?.offline) { startOffline(opts); return; }
     // Clear the screen right away so the greeter can take the next car; the
     // ticket finishes in the background (Clover re-checks every rule, ~5-8s).
     // If it fails, the car comes back on screen with the reason.
@@ -558,6 +599,7 @@ export default function Greeter() {
       say(`Ticket ${fmt(d.plate)} sent to the cashier: ${d.package}${d.size && d.size !== 'Car' ? ` (${d.size})` : ''}${d.mats ? ` + ${d.mats} mat${d.mats > 1 ? 's' : ''}` : ''}, ${money(d.due)} due. ${d.printed ? 'Sent to printer.' : 'Not printed: ' + (d.printError || '')}`);
       loadTickets();
     } catch (e) {
+      if (isNetError(e)) { reportNetError(); setSent(null); startOffline(opts, saved); return; }
       setScanning(false); setSent(null);
       setInfo(saved.info); setPlate(saved.plate); setPkg(saved.pkg); setSize(saved.size); setPayFull(saved.payFull); setKpOpen(false);
       if (/Daily limit/.test(e.message)) { setInfo((i) => ({ ...i, memberWashUsed: true })); setBlocked(true); }
@@ -571,7 +613,7 @@ export default function Greeter() {
     setInfo(null); setPlate(''); setErr(''); setJoin(null); setBlocked(false); setPayFull(false); setTyping(false);
     if (noScan === true) { setKpOpen(false); return; }
     setSent(null);
-    if (autoScanOn()) { setKpOpen(false); setScanMode('scan'); setScanning(true); return; }
+    if (autoScanOn()) { setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true); return; }
     if (touch) setKpOpen(true);
     setTimeout(() => inputRef.current?.focus(), 50);
   }
@@ -688,6 +730,7 @@ export default function Greeter() {
 
   return (
     <>
+      <OfflineBar s={net} />
       {(() => {
         const showWx = wx && (cfg.showWeather === 'all' || (cfg.showWeather !== 'off' && role !== 'staff'));
         const waiting = tickets.filter((t) => !t.keys).length; // cars still on the lot
@@ -746,7 +789,7 @@ export default function Greeter() {
       <div className={`g-main ${info ? '' : 'idle'}`}>
         {!reports && !info && !sent && !typing && !plate && !scanning && (
           <section className="home" style={{ gridColumn: '1 / -1' }}>
-            <button type="button" className="home-scan" onClick={() => { setKpOpen(false); setScanMode('scan'); setScanning(true); }}>
+            <button type="button" className="home-scan" onClick={() => { setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true); }}>
               <span aria-hidden="true">📷</span>Scan plate
             </button>
             <div className="home-links">
@@ -787,7 +830,7 @@ export default function Greeter() {
                   placeholder="PLATE" aria-label="License plate" autoComplete="off" autoCorrect="off" autoCapitalize="characters" spellCheck="false" maxLength={maxLen(state)}
                 />
                 {plate && <button type="button" className="plate-x" onClick={clear} aria-label="Clear plate">✕</button>}
-                <button type="button" className="plate-cam" onClick={() => { setKpOpen(false); setScanMode('scan'); setScanning(true); }} aria-label="Scan plate with the camera">📷</button>
+                <button type="button" className="plate-cam" onClick={() => { setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true); }} aria-label="Scan plate with the camera">📷</button>
               </div>
               <button className="go plate-go" type="submit" disabled={busy || cleanPlate(plate, state).length < 2}>{busy ? '…' : 'Look up'}</button>
             </div>
@@ -1020,7 +1063,7 @@ export default function Greeter() {
               {sent.state === 'noprint' && `Ticket is open in Clover, but the slip didn't print${sent.printError ? `: ${sent.printError}` : ''}. Use Print slip if they want paper.`}
             </p>
             {(() => {
-              const doScan = () => { setSent(null); setKpOpen(false); setScanMode('scan'); setScanning(true); };
+              const doScan = () => { setSent(null); setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true); };
               const doType = () => { setSent(null); setKpOpen(false); setScanMode('type'); setScanning(true); };
               const first = nextWay === 'scan' ? ['📷 Scan next plate', doScan] : ['⌨️ Type next plate', doType];
               const other = nextWay === 'scan' ? ['Type it instead', doType] : ['Scan it instead', doScan];
