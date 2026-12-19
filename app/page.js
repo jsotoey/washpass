@@ -527,7 +527,11 @@ export default function Greeter() {
   // Clover keeps the side button for its own barcode scanner; taking it
   // over for the plate camera fought Clover for the camera (black screen on
   // the Flex, Dec 19). Leave it to Clover; plates use the on-screen button.
-  useEffect(() => { setSideButton('barcode'); }, []);
+  useEffect(() => {
+    const v = (navigator.userAgent.match(/WashPassClover\/(\d+)\.(\d+)\.(\d+)/) || []).slice(1).map(Number);
+    const atLeast041 = v.length === 3 && (v[0] > 0 || v[1] > 4 || (v[1] === 4 && v[2] >= 1));
+    setSideButton(atLeast041 ? 'plate' : 'barcode');
+  }, []);
   useEffect(() => onHardwareKey((k) => {
     if (typeof window !== 'undefined' && window.localStorage?.getItem('wp_keydebug') === '1') say(`Button: ${k?.name} (${k?.code})`);
     setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true);

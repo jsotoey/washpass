@@ -153,6 +153,14 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) checkCloverScanner()
+        else if (pendingPlateCam) handler.postDelayed({ firePlateCam() }, 350)
+    }
+
+    private var pendingPlateCam = false
+    private fun firePlateCam() {
+        if (!pendingPlateCam) return
+        pendingPlateCam = false
+        toPage("hwkey", org.json.JSONObject().put("code", -1).put("name", "CLOVER_SCANNER").toString())
     }
 
     /**
@@ -168,9 +176,19 @@ class MainActivity : AppCompatActivity() {
                 val bs = com.clover.sdk.v3.scanner.BarcodeScanner(this)
                 if (bs.isProcessing) {
                     bs.stopScan()
-                    handler.postDelayed({
-                        toPage("hwkey", org.json.JSONObject().put("code", -1).put("name", "CLOVER_SCANNER").toString())
-                    }, 450)
+                    // Clover's scanner screen can stay on top after it stops:
+                    // bring WashPass back in front, then open the plate camera
+                    // once WashPass has the screen again (or after 1.5s)
+                    pendingPlateCam = true
+                    runCatching {
+                        startActivity(Intent(this, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    }
+                    runCatching {
+                        val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                        @Suppress("MissingPermission") am.moveTaskToFront(taskId, 0)
+                    }
+                    handler.postDelayed({ firePlateCam() }, 1500)
                 }
             }
         }, 300)

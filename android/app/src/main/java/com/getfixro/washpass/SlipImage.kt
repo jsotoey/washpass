@@ -32,7 +32,7 @@ object SlipImage {
         if (bars.isNotEmpty()) h += 16 + BAR_HEIGHT + 30
         h += 24
 
-        val bmp = Bitmap.createBitmap(WIDTH, h, Bitmap.Config.RGB_565)
+        val bmp = Bitmap.createBitmap(WIDTH, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
         var y = 12f

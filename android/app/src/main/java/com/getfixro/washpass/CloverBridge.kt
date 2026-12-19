@@ -294,15 +294,24 @@ class CloverBridge(private val activity: MainActivity) {
     fun printSlipWhy(json: String): String {
         val acct = account() ?: return "No Clover account on this device"
         val data = try { JSONObject(json) } catch (e: Throwable) { return "Bad slip data" }
-        val image = try {
-            val bmp = SlipImage.render(data)
-            val builderCls = Class.forName("com.clover.sdk.v1.printer.job.ImagePrintJob\$Builder")
-            val builder = builderCls.getConstructor().newInstance()
-            builderCls.getMethod("bitmap", android.graphics.Bitmap::class.java).invoke(builder, bmp)
-            val job = builderCls.getMethod("build").invoke(builder)
-            job.javaClass.getMethod("print", android.content.Context::class.java, Account::class.java).invoke(job, activity, acct)
-            return ""
-        } catch (e: Throwable) { why(e) }
+        // The picture job (with the barcode) runs on the main thread: Clover's
+        // ImagePrintJob saves the bitmap with a background task, which can fail
+        // when started from the JavaScript bridge's thread
+        val image: String = run {
+            val err = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            val done = java.util.concurrent.CountDownLatch(1)
+            activity.runOnUiThread {
+                try {
+                    val bmp = SlipImage.render(data)
+                    val builder = com.clover.sdk.v1.printer.job.ImagePrintJob.Builder().bitmap(bmp)
+                    val job = builder.build()
+                    job.print(activity, acct)
+                } catch (e: Throwable) { err.set(why(e)) }
+                done.countDown()
+            }
+            if (!done.await(8, java.util.concurrent.TimeUnit.SECONDS)) "timed out"
+            else err.get() ?: return ""
+        }
         // Picture job refused: print the slip as text (code printed so it can be typed)
         return try {
             val lines = mutableListOf<String>()
