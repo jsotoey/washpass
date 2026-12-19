@@ -1,4 +1,5 @@
 'use client';
+import AboutLine from './AboutLine';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
@@ -762,6 +763,7 @@ export default function Greeter() {
                   {canDo('settings') && <a href="/settings">Settings</a>}
                   {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
                   {onDev && <button type="button" onClick={() => exitToClover()}>⏏ Exit to Clover home</button>}
+                  <AboutLine />
                   {!devAuth.device && <button type="button" onClick={lockNow}>🔒 Lock</button>}
                   <span className="gear-role">{devAuth.device ? 'Clover device · ' : ''}Signed in as {getName() || (role === 'owner' ? 'owner' : 'staff')}{getName() && role !== 'staff' ? ` (${role})` : ''}</span>
                 </div>
