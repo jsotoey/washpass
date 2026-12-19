@@ -1,8 +1,9 @@
 import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
 import { logActivity } from '../../../lib/activity';
-import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, lookup } from '../../../lib/clover';
+import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, lookup, signupOrder } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
 import { plateKey } from '../../../lib/plates';
+import { sset } from '../../../lib/store';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -31,10 +32,27 @@ export async function POST(req) {
     const b = await req.json();
     // From the WashPass app on a Clover device: the card was already saved on
     // the device itself, so only the token arrives here
+    // Sign-up order for an in-store first-month card sale on the device
+    if (b.action === 'signupOrder') {
+      const plate = plateKey(b.plate);
+      if (!plate || !b.planId) return ok({ error: 'Missing plate or plan.' });
+      return ok(await signupOrder({ plate, planId: b.planId, employeeId: whoIs(req)?.id || null }));
+    }
     if (b.action === 'joinToken') {
       const plate = plateKey(b.plate);
       if (!plate || !b.token || !b.planId) return ok({ error: 'Missing plate, plan or card.' });
-      const r = await join({ token: b.token, plate, planId: b.planId, name: b.name || 'Member', phone: b.phone || undefined, email: b.email || undefined, counter: true });
+      const paidInStore = b.paidInStore?.orderId ? { orderId: String(b.paidInStore.orderId), paymentId: String(b.paidInStore.paymentId || '') } : null;
+      const r = await join({ token: b.token, plate, planId: b.planId, name: b.name || 'Member', phone: b.phone || undefined, email: b.email || undefined, counter: true, paidInStore });
+      // Keep the customer's signed agreement (terms they agreed to, when, who
+      // was at the counter) for chargeback disputes: about 7 years
+      if (b.agreement?.signature) {
+        await sset(`agree:${plate}:${Date.now()}`, {
+          plate, plan: r.plan, amount: r.amount, nextCharge: r.nextCharge || null, terms: String(b.agreement.terms || '').slice(0, 2000),
+          signature: String(b.agreement.signature).slice(0, 200000), signedAt: new Date().toISOString(), staff: whoIs(req)?.name || null,
+          card: r.receipt?.card || null, firstPayment: paidInStore,
+        }, 7 * 366 * 86400).catch((e) => console.error('agreement', e.message));
+        r.agreementSaved = true;
+      }
       // Joining while paying for today's wash: the first month covers today,
       // so swap the unpaid regular ticket for a member ticket ($0)
       if (b.replaceOrderId) {

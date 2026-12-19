@@ -1,7 +1,7 @@
 import * as clover from '../../../lib/clover';
 import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
-import { ok, fail, staffOnly } from '../../../lib/api';
+import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
 import { waitUntil } from '@vercel/functions';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,7 @@ export async function POST(req) {
     const body = await req.json();
     const plate = plateKey(body.plate, body.state);
     if (splitKey(plate).plate.length < 2) return ok({ error: 'Enter a plate' });
-    const args = { plate, packageName: body.packageName, payFull: Boolean(body.payFull), sizeId: body.sizeId || null, mats: Number(body.mats) || 0, localPrint: Boolean(body.localPrint), joinPlan: body.joinPlan ? String(body.joinPlan).slice(0, 60) : null, anyDevice: body.anyDevice !== false && process.env.PRINT_TO_DEVICE_ONLY !== '1' };
+    const args = { plate, packageName: body.packageName, payFull: Boolean(body.payFull), sizeId: body.sizeId || null, mats: Number(body.mats) || 0, localPrint: Boolean(body.localPrint), joinPlan: body.joinPlan ? String(body.joinPlan).slice(0, 60) : null, anyDevice: body.anyDevice !== false && process.env.PRINT_TO_DEVICE_ONLY !== '1', employeeId: whoIs(req)?.id || null };
     if (!clover.isLive()) return ok(demo.createTicket(args));
     const tk = await clover.createTicket(args);
     // Printing marks items "fired" and the Clover device then won't delete the

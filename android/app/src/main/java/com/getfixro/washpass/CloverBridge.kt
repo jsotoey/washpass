@@ -73,6 +73,88 @@ class CloverBridge(private val activity: MainActivity) {
     }
 
     /**
+     * Opens the ticket in Clover's own Register to take payment (cash with the
+     * drawer and change, card, split, tips, discounts). When staff come back to
+     * WashPass the page is told so it can refresh the ticket.
+     */
+    @JavascriptInterface
+    fun openInRegister(orderId: String) {
+        activity.runOnUiThread {
+            try {
+                val intents = Class.forName("com.clover.sdk.v1.Intents")
+                fun f(n: String) = intents.getField(n).get(null) as String
+                val i = Intent(f("ACTION_START_REGISTER")).putExtra(f("EXTRA_ORDER_ID"), orderId)
+                pendingRegisterOrder = orderId
+                activity.startActivity(i)
+            } catch (e: Throwable) {
+                activity.toPage("register", fail(orderId, "Clover Register isn't available on this device (${e.javaClass.simpleName})."))
+            }
+        }
+    }
+    private var pendingRegisterOrder: String? = null
+    /** Called from MainActivity.onResume: staff are back from Register. */
+    fun onBackFromRegister() {
+        val id = pendingRegisterOrder ?: return
+        pendingRegisterOrder = null
+        activity.toPage("register", JSONObject().put("ok", true).put("orderId", id).toString())
+    }
+
+    /**
+     * Card-present sale (tap/dip/swipe) on a given Clover order through the
+     * payment connector. Used for the first month of a membership so it rings
+     * as an in-store card sale. Answers on the "sale" channel; when Clover
+     * returns a saved-card token with the payment it's included.
+     */
+    @JavascriptInterface
+    fun saleOrder(orderId: String, amount: Long, externalId: String) {
+        val acct = account()
+        if (acct == null) { activity.toPage("sale", fail(orderId, "Not a Clover device.")); return }
+        try {
+            val c = connector ?: makeConnector(acct).also { connector = it }
+            val reqCls = Class.forName("com.clover.sdk.v3.remotepay.SaleRequest")
+            val req = reqCls.getConstructor().newInstance()
+            reqCls.getMethod("setAmount", java.lang.Long::class.java).invoke(req, amount)
+            reqCls.getMethod("setExternalId", String::class.java).invoke(req, externalId.take(32))
+            reqCls.getMethod("setOrderId", String::class.java).invoke(req, orderId)
+            runCatching {
+                val entry = Class.forName("com.clover.connector.sdk.v3.CardEntryMethods").getField("DEFAULT").getInt(null)
+                reqCls.getMethod("setCardEntryMethods", java.lang.Integer::class.java).invoke(req, entry)
+            }
+            pendingSaleOrder = orderId
+            c.javaClass.getMethod("sale", reqCls).invoke(c, req)
+        } catch (e: Throwable) {
+            activity.toPage("sale", fail(orderId, "Couldn't start the card reader: ${e.cause?.message ?: e.message}"))
+        }
+    }
+    private var pendingSaleOrder: String? = null
+
+    private fun onSale(resp: Any?) {
+        val orderId = pendingSaleOrder
+        pendingSaleOrder = null
+        try {
+            if (resp == null) { activity.toPage("sale", fail(orderId, "No answer from the card reader.")); return }
+            val success = resp.javaClass.getMethod("getSuccess").invoke(resp) as? Boolean ?: false
+            if (!success) {
+                val reason = runCatching { resp.javaClass.getMethod("getMessage").invoke(resp) as? String }.getOrNull()
+                    ?: runCatching { resp.javaClass.getMethod("getReason").invoke(resp) as? String }.getOrNull()
+                activity.toPage("sale", fail(orderId, reason ?: "The card wasn't charged.")); return
+            }
+            val pay = resp.javaClass.getMethod("getPayment").invoke(resp)
+            fun g(o: Any?, m: String): Any? = runCatching { o?.javaClass?.getMethod(m)?.invoke(o) }.getOrNull()
+            val ct = g(pay, "getCardTransaction")
+            val vc = g(ct, "getVaultedCard")
+            val out = JSONObject().put("ok", true).put("orderId", orderId)
+                .put("paymentId", g(pay, "getId") as? String ?: "")
+                .put("amount", g(pay, "getAmount") as? Long ?: 0L)
+                .put("last4", g(ct, "getLast4") as? String ?: "")
+                .put("token", g(vc, "getToken") as? String ?: "")
+            activity.toPage("sale", out.toString())
+        } catch (e: Throwable) {
+            activity.toPage("sale", fail(orderId, "Couldn't read the card reader's answer."))
+        }
+    }
+
+    /**
      * Card payment straight on Clover's secure card screen for the ticket
      * (tap, dip or swipe), applied to that same Clover order.
      */
@@ -136,6 +218,7 @@ class CloverBridge(private val activity: MainActivity) {
         val handler = InvocationHandler { proxy, method, args ->
             when (method.name) {
                 "onVaultCardResponse" -> onVault(args?.getOrNull(0))
+                "onSaleResponse" -> onSale(args?.getOrNull(0))
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.getOrNull(0)
                 "toString" -> "WashPassConnectorListener"

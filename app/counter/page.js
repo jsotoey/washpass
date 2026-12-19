@@ -4,9 +4,10 @@ import { showPlate, plateKey } from '../../lib/plates';
 import { orderFromCode } from '../../lib/barcode';
 import { slipForDevice } from '../../lib/slip';
 import {
-  inCloverApp, onCloverDevice, payOnDevice, canPayCard, exitToClover, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
+  inCloverApp, onCloverDevice, payOnDevice, canPayCard, exitToClover, canOpenRegister, payInRegister, canSaleOrder, saleOrderOnDevice, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
   startScanOnDevice, onScan, setDeviceRole,
 } from '../../lib/native';
+import SignaturePad from '../SignaturePad';
 import DayPicker, { dayLabel } from '../DayPicker';
 import useDeviceSignIn from '../useDeviceSignIn';
 import './counter.css';
@@ -169,42 +170,83 @@ export default function Counter() {
   };
 
   // ---------- Actions ----------
-  const pay = async (how = 'card') => {
+  // All payments happen in Clover: the ticket opens in Clover's Register
+  // (cash with the drawer and change, card, split, tips), or Clover's card
+  // screen for a quick card-only payment. WashPass never records money itself.
+  const pay = async (how = 'register') => {
     if (!ticket?.id) return;
-    if (how === 'cash') {
-      setBusy('cash'); setErr('');
-      try {
-        const r = await api(`/api/tickets/${ticket.id}?action=cash`, { method: 'POST' });
-        say(`${showPlate(ticket.plate)} paid ${money(r.amount)} cash`); loadQueue(); setTimeout(clear, 1200);
-      } catch (e) { setErr(e.message.replace(/^[^:]+ failed \(\d+\): /, '')); } finally { setBusy(''); }
-      return;
-    }
     if (!onDev) { say('Take payment on the Clover: Orders, then this plate.'); return; }
     setBusy('pay'); setErr('');
-    const r = await payOnDevice(ticket.id, how === 'card' && canPayCard() ? due : null);
+    let r;
+    if (how === 'register' && canOpenRegister()) {
+      await payInRegister(ticket.id);
+      // Back from Register: check whether the ticket got paid
+      const plateNow = sel?.plate;
+      await open({ plate: plateNow, orderId: ticket.id });
+      setBusy(''); loadQueue();
+      return;
+    }
+    r = await payOnDevice(ticket.id, how === 'card' && canPayCard() ? due : null);
     setBusy('');
     if (r && r.ok) { say(`${showPlate(ticket.plate)} paid`); loadQueue(); setTimeout(clear, 1200); }
     else if (r && r.cancelled) say('Payment cancelled');
     else setErr(r?.error || 'Payment did not go through.');
   };
 
+  const termsFor = (p) => {
+    const day = new Date().getDate();
+    const sfx = [, 'st', 'nd', 'rd'][day % 10 > 3 || Math.floor(day / 10) === 1 ? 0 : day % 10] || 'th';
+    return `${p.name}: ${money(p.amount)} today, then ${money(p.amount)} every month around the ${day}${sfx}, charged automatically to this card until I cancel. I can cancel anytime at the counter; cancelling stops future charges and already-paid time isn't refunded.`;
+  };
+
   const startJoin = async () => {
     const plan = (info?.plans || []).find((p) => p.id === join?.planId);
     if (!plan) return;
     if (!onDev || !onCloverDevice()) { setErr('Starting a membership needs the card reader on the Clover device.'); return; }
-    setJoin((j) => ({ ...j, step: 'dip' })); setErr('');
-    const card = await saveCardOnDevice();
-    if (!card?.ok || !card.token) { setJoin((j) => ({ ...j, step: 'pick' })); setErr(card?.error || 'Card not saved. Try again.'); return; }
+    if (!join.signature) { setErr('Have the customer sign first.'); return; }
+    const agreement = { terms: termsFor(plan), signature: join.signature };
+    setErr('');
+    let token = null; let paidInStore = join.paidInStore || null; let last4 = '';
+    if (paidInStore) {
+      // First month already paid on an earlier try: only save the card now
+      setJoin((j) => ({ ...j, step: 'dip2' }));
+      const card = await saveCardOnDevice();
+      if (!card?.ok || !card.token) { setJoin((j) => ({ ...j, step: 'dip2fail' })); setErr(card?.error || 'Card not saved. Try again.'); return; }
+      token = card.token;
+    } else if (canSaleOrder()) {
+      // 1. First month as an in-store card sale on its own Clover order
+      setJoin((j) => ({ ...j, step: 'dip' }));
+      let so;
+      try { so = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'signupOrder', plate: sel.plate, planId: plan.id }) }); }
+      catch (e) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(e.message); return; }
+      const sale = await saleOrderOnDevice(so.orderId, so.amount, `join-${sel.plate}`.slice(0, 32));
+      if (!sale?.ok) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(sale?.error || 'Card not charged. Try again.'); return; }
+      paidInStore = { orderId: so.orderId, paymentId: sale.paymentId };
+      token = sale.token || null; last4 = sale.last4 || '';
+      // 2. Clover didn't hand back a saved card with the sale: one more tap to save it for monthly billing
+      if (!token) {
+        setJoin((j) => ({ ...j, step: 'dip2' }));
+        const card = await saveCardOnDevice();
+        if (!card?.ok || !card.token) { setJoin((j) => ({ ...j, step: 'dip2fail', paidInStore })); setErr(`First month is paid (order ${so.orderId.slice(-6)}), but the card wasn't saved for monthly billing: ${card?.error || 'try again'}.`); return; }
+        token = card.token;
+      }
+    } else {
+      // Older app build: save the card, first month charged online
+      setJoin((j) => ({ ...j, step: 'dip' }));
+      const card = await saveCardOnDevice();
+      if (!card?.ok || !card.token) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(card?.error || 'Card not saved. Try again.'); return; }
+      token = card.token;
+    }
     setJoin((j) => ({ ...j, step: 'saving' }));
     try {
       const replace = ticket && !ticket.paid && ticket.id && ticket.tag !== 'MEMBER' ? ticket.id : null;
-      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token: card.token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, replaceOrderId: replace }) });
-      setJoin({ step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card, warn: r.subscriptionError || r.replaceError || null });
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, replaceOrderId: replace, paidInStore, agreement }) });
+      const done = { step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card || (last4 ? `card ending ${last4}` : null), signed: Boolean(r.agreementSaved), warn: r.subscriptionError || r.replaceError || null };
       say(`${showPlate(sel.plate)} is now a member`);
       await open({ plate: sel.plate, orderId: r.memberTicket?.orderId || null });
-      setJoin({ step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card, warn: r.subscriptionError || r.replaceError || null });
+      setJoin(done);
       loadQueue();
-    } catch (e) { setJoin((j) => ({ ...j, step: 'pick' })); setErr(e.message); }
+    } catch (e) { setJoin((j) => ({ ...j, step: paidInStore ? 'dip2fail' : 'sign', paidInStore })); setErr(paidInStore ? `First month is paid, but the membership didn't start: ${e.message}. Don't charge again; tap Start membership to retry.` : e.message); }
   };
 
   const updateCard = async () => {
@@ -414,13 +456,14 @@ export default function Counter() {
                 <div className="ct-actions">
                   {ticket && !ticket.paid && (
                     <>
-                      <button type="button" className="ct-pay" onClick={() => pay('card')} disabled={busy === 'pay'}>
-                        {busy === 'pay' ? 'On the card screen…' : onDev ? `Card ${money(due)}` : `Pay ${money(due)} in Clover Orders`}
+                      <button type="button" className="ct-pay" onClick={() => pay('register')} disabled={busy === 'pay'}>
+                        {busy === 'pay' ? 'In Clover…' : onDev ? `Pay ${money(due)} in Clover` : `Pay ${money(due)} in Clover Orders`}
                       </button>
-                      <div className="ct-row2">
-                        <button type="button" className="ct-ghost dark" onClick={() => pay('cash')} disabled={busy === 'cash'}>{busy === 'cash' ? 'Recording…' : `Cash ${money(due)}`}</button>
-                        {onDev && <button type="button" className="ct-ghost dark" onClick={() => pay('clover')}>Other ways</button>}
-                      </div>
+                      {onDev && canPayCard() && (
+                        <div className="ct-row2">
+                          <button type="button" className="ct-ghost dark" onClick={() => pay('card')} disabled={busy === 'pay'}>Card only (fast)</button>
+                        </div>
+                      )}
                     </>
                   )}
                   {(status === 'new' || status === 'regular') && (info.plans || []).length > 0 && (
@@ -455,25 +498,31 @@ export default function Counter() {
                   </div>
                   {join.planId && (() => {
                     const p = info.plans.find((x) => x.id === join.planId);
-                    const day = new Date().getDate();
                     return (
-                      <p className="ct-terms">
-                        Read to the customer: <b>{money(p.amount)} today, then {money(p.amount)} every month around the {day}{[, 'st', 'nd', 'rd'][day % 10 > 3 || Math.floor(day / 10) === 1 ? 0 : day % 10] || 'th'} until you cancel.</b> Cancel anytime at the counter.
-                        {ticket && !ticket.paid && ticket.tag !== 'MEMBER' ? ' Today\'s wash is included, so this ticket becomes a member wash.' : ''}
-                      </p>
+                      <>
+                        <p className="ct-terms">
+                          Customer agrees: <b>{termsFor(p)}</b>
+                          {ticket && !ticket.paid && ticket.tag !== 'MEMBER' ? ' Today\'s wash is included, so this ticket becomes a member wash.' : ''}
+                        </p>
+                        {join.step !== 'pick' && <SignaturePad onChange={(sig) => setJoin((j) => ({ ...j, signature: sig }))} />}
+                      </>
                     );
                   })()}
                   <div className="ct-row2">
-                    <button type="button" className="ct-ghost dark" onClick={() => setJoin(null)} disabled={join.step !== 'pick'}>Back</button>
-                    <button type="button" className="ct-join" onClick={startJoin} disabled={!join.planId || join.step !== 'pick'}>
-                      {join.step === 'dip' ? 'Dip or tap card on the device…' : join.step === 'saving' ? 'Starting membership…' : 'Agreed · Dip card'}
-                    </button>
+                    <button type="button" className="ct-ghost dark" onClick={() => (join.step === 'sign' ? setJoin((j) => ({ ...j, step: 'pick', signature: null })) : setJoin(null))} disabled={!['pick', 'sign'].includes(join.step)}>Back</button>
+                    {join.step === 'pick' ? (
+                      <button type="button" className="ct-join" onClick={() => setJoin((j) => ({ ...j, step: 'sign' }))} disabled={!join.planId}>Customer signs</button>
+                    ) : (
+                      <button type="button" className="ct-join" onClick={startJoin} disabled={!join.signature || !['sign', 'dip2fail'].includes(join.step)}>
+                        {join.step === 'dip' ? 'Dip or tap card on the device…' : join.step === 'dip2' ? 'Tap the card once more to save it…' : join.step === 'saving' ? 'Starting membership…' : join.step === 'dip2fail' ? 'Try again' : 'Agreed · Dip card'}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
               {join && join.step === 'done' && (
                 <div className="ct-done">
-                  <b>Member: {join.plan}</b> · {money(join.amount)} charged{join.card ? ` on ${join.card}` : ''}. Next charge {dayName(join.nextCharge)}.
+                  <b>Member: {join.plan}</b> · {money(join.amount)} charged{join.card ? ` on ${join.card}` : ''}. Next charge {dayName(join.nextCharge)}.{join.signed ? ' Signed agreement saved.' : ''}
                   {join.warn && <div className="ct-sub">Check in Clover: {join.warn}</div>}
                   <button type="button" className="ct-ghost dark" onClick={() => setJoin(null)}>OK</button>
                 </div>

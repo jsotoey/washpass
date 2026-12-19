@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import './greeter.css';
 import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
-import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, exitToClover, deviceRole, setDeviceRole } from '../lib/native';
+import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, exitToClover, onHardwareKey, deviceRole, setDeviceRole } from '../lib/native';
 import { slipForDevice } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
@@ -505,6 +505,13 @@ export default function Greeter() {
       setDetail((x) => ({ ...x, busy: false, confirmDel: false, fixErr: e.message.replace(/^[^:]+ failed \(\d+\): /, '') }));
     }
   }
+
+  // The Flex's side scan button (or any spare hardware button) opens the
+  // plate camera from anywhere in the greeter
+  useEffect(() => onHardwareKey((k) => {
+    if (typeof window !== 'undefined' && window.localStorage?.getItem('wp_keydebug') === '1') say(`Button: ${k?.name} (${k?.code})`);
+    setKpOpen(false); setScanMode('scan'); setScanning(true);
+  }), []);
 
   async function startTicket(opts = {}) {
     // Clear the screen right away so the greeter can take the next car; the

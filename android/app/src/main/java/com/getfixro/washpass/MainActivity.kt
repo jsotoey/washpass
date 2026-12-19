@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::bridge.isInitialized) bridge.onBackFromRegister()
         // Always keep Clover's Back / Home buttons on screen so staff can leave WashPass
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_VISIBLE
@@ -142,6 +143,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Send a result back to the page: window.WashPassNative?.on(event, data) */
+    /**
+     * Hardware buttons other than Back/volume/power (the Flex's side scan
+     * button among them) go to the page, which can open the plate scanner.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val code = event.keyCode
+        val skip = code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_VOLUME_UP ||
+            code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN || code == android.view.KeyEvent.KEYCODE_POWER ||
+            code == android.view.KeyEvent.KEYCODE_HOME || (event.isPrintingKey) || code == android.view.KeyEvent.KEYCODE_ENTER ||
+            code == android.view.KeyEvent.KEYCODE_DEL || code == android.view.KeyEvent.KEYCODE_TAB ||
+            (code in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_CENTER) || code == android.view.KeyEvent.KEYCODE_SHIFT_LEFT || code == android.view.KeyEvent.KEYCODE_SHIFT_RIGHT
+        if (!skip && event.action == android.view.KeyEvent.ACTION_UP) {
+            toPage("hwkey", org.json.JSONObject().put("code", code).put("name", android.view.KeyEvent.keyCodeToString(code)).toString())
+            return true
+        }
+        if (!skip && event.action == android.view.KeyEvent.ACTION_DOWN) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     fun toPage(event: String, json: String) {
         val js = "window.WashPassNative && window.WashPassNative.on(${org.json.JSONObject.quote(event)}, $json)"
         runOnUiThread { web.evaluateJavascript(js, null) }
