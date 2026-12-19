@@ -524,7 +524,10 @@ export default function Greeter() {
 
   // The Flex's side scan button (or any spare hardware button) opens the
   // plate camera from anywhere in the greeter
-  useEffect(() => { setSideButton('plate'); }, []);
+  // Clover keeps the side button for its own barcode scanner; taking it
+  // over for the plate camera fought Clover for the camera (black screen on
+  // the Flex, Dec 19). Leave it to Clover; plates use the on-screen button.
+  useEffect(() => { setSideButton('barcode'); }, []);
   useEffect(() => onHardwareKey((k) => {
     if (typeof window !== 'undefined' && window.localStorage?.getItem('wp_keydebug') === '1') say(`Button: ${k?.name} (${k?.code})`);
     setKpOpen(false); setScanMode(scanWay('scan')); setScanning(true);
