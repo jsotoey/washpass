@@ -136,14 +136,44 @@ class MainActivity : AppCompatActivity() {
         window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_VISIBLE
         @Suppress("DEPRECATION")
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        val f = IntentFilter("com.clover.BarcodeBroadcast")
-        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(scanReceiver, f, Context.RECEIVER_EXPORTED)
-        else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(scanReceiver, f)
+        if (!scanReceiverOn) {
+            val f = IntentFilter("com.clover.BarcodeBroadcast")
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(scanReceiver, f, Context.RECEIVER_EXPORTED)
+            else @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(scanReceiver, f)
+            scanReceiverOn = true
+        }
     }
+    private var scanReceiverOn = false
 
     override fun onPause() {
-        runCatching { unregisterReceiver(scanReceiver) }
         super.onPause()
+        checkCloverScanner()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) checkCloverScanner()
+    }
+
+    /**
+     * The Flex's side button opens Clover's barcode scanner. At the greeter
+     * (side button = plate) close it and open WashPass's plate camera
+     * instead; at the counter leave it, so the slip barcode scans.
+     */
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private fun checkCloverScanner() {
+        if (!::bridge.isInitialized || bridge.sideButton != "plate") return
+        handler.postDelayed({
+            runCatching {
+                val bs = com.clover.sdk.v3.scanner.BarcodeScanner(this)
+                if (bs.isProcessing) {
+                    bs.stopScan()
+                    handler.postDelayed({
+                        toPage("hwkey", org.json.JSONObject().put("code", -1).put("name", "CLOVER_SCANNER").toString())
+                    }, 450)
+                }
+            }
+        }, 300)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -152,6 +182,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (scanReceiverOn) runCatching { unregisterReceiver(scanReceiver) }
         bridge.close()
         super.onDestroy()
     }

@@ -5,7 +5,7 @@ import { orderFromCode } from '../../lib/barcode';
 import { slipForDevice } from '../../lib/slip';
 import {
   inCloverApp, onCloverDevice, payOnDevice, canPayCard, exitToClover, canOpenRegister, payInRegister, canSaleOrder, saleOrderOnDevice, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
-  startScanOnDevice, onScan, setDeviceRole,
+  startScanOnDevice, onScan, setSideButton, setDeviceRole,
 } from '../../lib/native';
 import { useOffline, OfflineBar, localLookup } from '../../lib/offline';
 import AboutLine from '../AboutLine';
@@ -148,6 +148,7 @@ export default function Counter() {
   }, [api, open]);
 
   // Device scanner (built-in or USB through Clover)
+  useEffect(() => { setSideButton('barcode'); }, []);
   useEffect(() => onScan((code) => handle(code)), [handle]);
 
   // USB scanners that type like a keyboard: catch them even when the search

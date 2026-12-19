@@ -33,6 +33,11 @@ class CloverBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun isClover(): Boolean = account() != null
 
+    /** What the Flex side button does here: "plate" (greeter) or "barcode" (counter, Clover's scanner) */
+    @Volatile var sideButton: String = "plate"
+    @JavascriptInterface
+    fun setSideButton(mode: String) { sideButton = if (mode == "barcode") "barcode" else "plate" }
+
     /** Leaves WashPass for the Clover home screen (WashPass keeps running behind it). */
     @JavascriptInterface
     fun exitApp() {
