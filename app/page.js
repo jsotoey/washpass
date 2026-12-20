@@ -952,11 +952,15 @@ export default function Greeter() {
                           <b className="cond">{pl ? `${money(pl.amount)}/mo` : ''}</b>
                         </div>
                         <div className="acts">
-                          <button className="go" type="button" disabled={!pl} onClick={() => showQR(pl.id)}>
-                            Sign up · {pl ? `${money(pl.amount)}/mo` : ''}
+                          <button className="go" type="button" disabled={!pl}
+                            onClick={() => (cfg.joinAt === 'phone' ? showQR(pl.id) : startTicket({ joinPlan: pl.name, packageName: cov?.name || pkg }))}>
+                            {cfg.joinAt === 'phone' ? 'Sign up' : 'Send to counter to join'} · {pl ? `${money(pl.amount)}/mo` : ''}
                           </button>
                         </div>
-                        <p className="lbl" style={{ marginTop: 8, textAlign: 'center' }}>They scan a code and pay on their own phone.</p>
+                        <p className="lbl" style={{ marginTop: 8, textAlign: 'center' }}>
+                          {cfg.joinAt === 'phone' ? 'They scan a code and pay on their own phone.' : 'Prints a JOINING slip. At the counter they sign and dip their card; today\'s wash is included.'}
+                        </p>
+                        {cfg.joinAt !== 'phone' && pl && <button type="button" className="linkbtn" style={{ display: 'block', margin: '4px auto 0' }} onClick={() => showQR(pl.id)}>Or let them sign up on their phone</button>}
                       </>
                     );
                   })()}
