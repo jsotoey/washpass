@@ -130,6 +130,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        handler.removeCallbacks(poller); handler.postDelayed(poller, 600)
         if (::bridge.isInitialized) bridge.onBackFromRegister()
         // Always keep Clover's Back / Home buttons on screen so staff can leave WashPass
         @Suppress("DEPRECATION")
@@ -146,52 +148,83 @@ class MainActivity : AppCompatActivity() {
     private var scanReceiverOn = false
 
     override fun onPause() {
+        resumed = false
+        handler.removeCallbacks(poller)
         super.onPause()
-        checkCloverScanner()
+        if (::bridge.isInitialized && bridge.sideButton == "plate") { sideLog("WashPass paused"); handler.postDelayed({ pollScanner("pause") }, 250) }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) checkCloverScanner()
-        else if (pendingPlateCam) handler.postDelayed({ firePlateCam() }, 350)
-    }
-
-    private var pendingPlateCam = false
-    private fun firePlateCam() {
-        if (!pendingPlateCam) return
-        pendingPlateCam = false
-        toPage("hwkey", org.json.JSONObject().put("code", -1).put("name", "CLOVER_SCANNER").toString())
+        if (!hasFocus) {
+            if (::bridge.isInitialized && bridge.sideButton == "plate") { sideLog("WashPass lost focus"); handler.postDelayed({ pollScanner("focus") }, 250) }
+        } else if (pendingPlateCam) handler.postDelayed({ firePlateCam() }, 350)
     }
 
     /**
      * The Flex's side button opens Clover's barcode scanner. At the greeter
      * (side button = plate) close it and open WashPass's plate camera
      * instead; at the counter leave it, so the slip barcode scans.
+     * Clover's scanner screen doesn't always take focus from WashPass, so
+     * also poll whether it's running while WashPass is on screen.
      */
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private fun checkCloverScanner() {
+    private var resumed = false
+    private var lastTake = 0L
+    private var pendingPlateCam = false
+
+    fun sideLog(msg: String) { if (::bridge.isInitialized) bridge.addSideLog(msg) }
+
+    private val poller = object : Runnable {
+        override fun run() {
+            if (!resumed) return
+            pollScanner("poll")
+            handler.postDelayed(this, 600)
+        }
+    }
+
+    private fun pollScanner(why: String) {
         if (!::bridge.isInitialized || bridge.sideButton != "plate") return
-        handler.postDelayed({
-            runCatching {
-                val bs = com.clover.sdk.v3.scanner.BarcodeScanner(this)
-                if (bs.isProcessing) {
-                    bs.stopScan()
-                    // Clover's scanner screen can stay on top after it stops:
-                    // bring WashPass back in front, then open the plate camera
-                    // once WashPass has the screen again (or after 1.5s)
-                    pendingPlateCam = true
-                    runCatching {
-                        startActivity(Intent(this, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                    }
-                    runCatching {
-                        val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-                        @Suppress("MissingPermission") am.moveTaskToFront(taskId, 0)
-                    }
-                    handler.postDelayed({ firePlateCam() }, 1500)
-                }
+        if (System.currentTimeMillis() - lastTake < 3000) return
+        Thread {
+            val busy = runCatching { com.clover.sdk.v3.scanner.BarcodeScanner(this).isProcessing }
+            runOnUiThread {
+                if (busy.isFailure) { if (why != "poll") sideLog("can't ask Clover scanner: ${busy.exceptionOrNull()?.javaClass?.simpleName}"); return@runOnUiThread }
+                if (busy.getOrNull() != true) { if (why != "poll") sideLog("Clover scanner not running ($why)"); return@runOnUiThread }
+                takeOver(why)
             }
-        }, 300)
+        }.start()
+    }
+
+    private fun takeOver(why: String) {
+        lastTake = System.currentTimeMillis()
+        sideLog("Clover scanner running ($why), closing it")
+        Thread {
+            val r = runCatching { com.clover.sdk.v3.scanner.BarcodeScanner(this).stopScan() }
+            runOnUiThread { sideLog(if (r.isSuccess) "stopScan sent" else "stopScan failed: ${r.exceptionOrNull()?.javaClass?.simpleName}") }
+        }.start()
+        pendingPlateCam = true
+        runCatching {
+            startActivity(Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        runCatching {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            @Suppress("MissingPermission") am.moveTaskToFront(taskId, 0)
+        }
+        handler.postDelayed({
+            Thread {
+                val still = runCatching { com.clover.sdk.v3.scanner.BarcodeScanner(this).isProcessing }.getOrNull()
+                runOnUiThread { sideLog("after: scanner running=$still, WashPass focused=${hasWindowFocus()}"); firePlateCam() }
+            }.start()
+        }, 1200)
+    }
+
+    private fun firePlateCam() {
+        if (!pendingPlateCam) return
+        pendingPlateCam = false
+        sideLog("opening plate camera")
+        toPage("hwkey", org.json.JSONObject().put("code", -1).put("name", "CLOVER_SCANNER").toString())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

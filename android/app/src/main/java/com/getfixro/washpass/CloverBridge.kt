@@ -36,6 +36,14 @@ class CloverBridge(private val activity: MainActivity) {
     /** What the Flex side button does here: "plate" (greeter) or "barcode" (counter, Clover's scanner) */
     @Volatile var sideMode: String = "plate"
     val sideButton: String get() = sideMode
+    private val sideLogLines = java.util.concurrent.ConcurrentLinkedDeque<String>()
+    fun addSideLog(msg: String) {
+        val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        sideLogLines.addLast("$t $msg"); while (sideLogLines.size > 8) sideLogLines.pollFirst()
+    }
+    @JavascriptInterface
+    fun sideLog(): String = sideLogLines.joinToString("\n")
+
     @JavascriptInterface
     fun setSideButton(mode: String) { sideMode = if (mode == "barcode") "barcode" else "plate" }
 
