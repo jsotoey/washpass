@@ -18,6 +18,8 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [cleanup, setCleanup] = useState(null); // null | 'ask' | 'running' | result
   const [copy, setCopy] = useState(null); // export/import status
+  const [taxPct, setTaxPct] = useState('6.625');
+  const [taxMsg, setTaxMsg] = useState('');
 
   useEffect(() => {
     fetch('/api/settings', { headers: { 'x-staff-pin': pin() } }).then((r) => r.json()).then((d) => {
@@ -177,6 +179,25 @@ export default function Settings() {
                 {[0, 2, 5, 10, 15, 30].map((m) => <option key={m} value={m}>{m ? `${m} minutes` : 'None'}</option>)}
               </select>
             </label>
+
+            <h3 className="cond">Sales tax</h3>
+            <div className="set-row" style={{ display: 'block' }}>
+              <span><b>Sales tax rate</b><small>Sets the default tax in Clover for every wash and add-on (NJ is 6.625%). Check with the accountant what's taxable.</small></span>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' }}>
+                <input className="field" style={{ maxWidth: 120 }} inputMode="decimal" value={taxPct} onChange={(e) => setTaxPct(e.target.value)} />
+                <span>%</span>
+                <button type="button" className="ghost" onClick={async () => {
+                  setTaxMsg('Saving…');
+                  try {
+                    const r = await fetch(`/api/setup?tax=${encodeURIComponent(taxPct)}`, { method: 'PUT', headers: { 'x-staff-pin': pin(), 'x-owner-pin': ownerPin } });
+                    const d = await r.json();
+                    if (d.error) throw new Error(d.error);
+                    setTaxMsg(`Clover default tax set to ${d.percent}%.`);
+                  } catch (e2) { setTaxMsg(e2.message); }
+                }}>Save tax</button>
+              </div>
+              {taxMsg && <small>{taxMsg}</small>}
+            </div>
 
             <h3 className="cond">Copy this setup</h3>
             <div className="set-row" style={{ display: 'block' }}>
