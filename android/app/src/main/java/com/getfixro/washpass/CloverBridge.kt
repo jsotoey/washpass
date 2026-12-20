@@ -294,31 +294,16 @@ class CloverBridge(private val activity: MainActivity) {
     fun printSlipWhy(json: String): String {
         val acct = account() ?: return "No Clover account on this device"
         val data = try { JSONObject(json) } catch (e: Throwable) { return "Bad slip data" }
-        // The picture job (with the barcode) runs on the main thread: Clover's
-        // ImagePrintJob saves the bitmap with a background task, which can fail
-        // when started from the JavaScript bridge's thread
-        val image: String = run {
-            val err = java.util.concurrent.atomic.AtomicReference<String?>(null)
-            val done = java.util.concurrent.CountDownLatch(1)
-            activity.runOnUiThread {
-                try {
-                    val bmp = SlipImage.render(data)
-                    // ImagePrintJob2: Clover's current picture job (the old
-                    // ImagePrintJob couldn't save its temp file on the Flex)
-                    try {
-                        com.clover.sdk.v1.printer.job.ImagePrintJob2.Builder(activity).bitmap(bmp).build().print(activity, acct)
-                    } catch (e2: Throwable) {
-                        val first = why(e2)
-                        try {
-                            com.clover.sdk.v1.printer.job.ImagePrintJob.Builder().bitmap(SlipImage.render(data)).build().print(activity, acct)
-                        } catch (e3: Throwable) { throw RuntimeException("v2: $first; v1: ${why(e3)}") }
-                    }
-                } catch (e: Throwable) { err.set(why(e)) }
-                done.countDown()
-            }
-            if (!done.await(8, java.util.concurrent.TimeUnit.SECONDS)) "timed out"
-            else err.get() ?: return ""
-        }
+        // The picture job (with the barcode). Clover's ImagePrintJob2 must NOT
+        // run on the main thread: there it silently writes no image and
+        // prints nothing (0.4.2). This bridge call already runs off the main
+        // thread. If no image files were made, fall back to text.
+        val image: String = try {
+            val bmp = SlipImage.render(data)
+            val job = com.clover.sdk.v1.printer.job.ImagePrintJob2.Builder(activity).bitmap(bmp).build()
+            if (job.imageFiles == null || job.imageFiles.isEmpty()) "Clover made no image file for the slip"
+            else { job.print(activity, acct); return "" }
+        } catch (e: Throwable) { why(e) }
         // Picture job refused: print the slip as text (code printed so it can be typed)
         return try {
             val lines = mutableListOf<String>()

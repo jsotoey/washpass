@@ -1384,6 +1384,17 @@ export default function Greeter() {
                     </>
                   )}
 
+                  {detail.id && detail.plate && (
+                    <button className="ghost" type="button" style={{ width: '100%', marginTop: 8 }}
+                      onClick={() => {
+                        const sl = { orderId: detail.id, plate: detail.plate, tag: detail.tag, due: detail.paid ? 0 : (detail.total || detail.beforeTax || 0), time: Number(detail.created) || Date.now(),
+                          pkg: (detail.lines || []).filter((l) => !l.refunded).map((l) => l.name).join(' · '), note: detail.paid ? 'Paid' : '', care: detail.customer?.careNote || null, join: detail.joinPlan || null };
+                        if (!onDev) { setSlip(sl); setTimeout(() => window.print(), 50); return; }
+                        const why = printSlipWhy(slipForDevice(sl, biz));
+                        if (!why) setToast(printNote() || `Slip for ${fmt(detail.plate)} sent to printer`);
+                        else api(`/api/tickets/${detail.id}`, { method: 'PUT' }).then(() => setToast('Printed by Clover (no barcode)')).catch((e2) => setToast(`Couldn't print: ${why}; ${e2.message}`));
+                      }}>🖨 Reprint slip</button>
+                  )}
                   {!detail.paid && !(detail.payments || []).length && detail.tag && (
                     <div className="ds-fixrow">
                       {(!detail.created || Number(detail.created) >= Date.now() - 20 * 3600000) && !day && (
