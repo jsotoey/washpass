@@ -25,3 +25,12 @@ export async function POST(req) {
   if (!isOwner(req)) return ok({ error: 'Owner PIN needed.' });
   try { return ok(await clover.importSetup(await req.json())); } catch (e) { return fail(e); }
 }
+
+// PUT ?tax=6.625 : set the default sales tax (owner; any staff on the test account)
+export async function PUT(req) {
+  const denied = staffOnly(req);
+  if (denied) return denied;
+  if (configuredEnv() !== 'sandbox' && !isOwner(req)) return ok({ error: 'Owner PIN needed.' });
+  const tax = new URL(req.url).searchParams.get('tax');
+  try { return ok(await clover.setSalesTax(tax)); } catch (e) { return fail(e); }
+}
