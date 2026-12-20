@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { STATES, cleanPlate, maxLen } from '../lib/plates';
+import { onHardwareKey } from '../lib/native';
 
 // Camera plate reader. Opens the back camera with a plate-shaped frame; on
 // "Read plate" it crops the frame, cleans up the image and reads it on the
@@ -60,7 +61,7 @@ function cropFrame(video) {
   const h = Math.round(w / FRAME_RATIO);
   const x = Math.round((vw - w) / 2);
   const y = Math.round((vh - h) / 2);
-  const scale = Math.min(1, 1000 / w);
+  const scale = Math.min(1, 720 / w);
   const c = document.createElement('canvas');
   c.width = Math.round(w * scale);
   c.height = Math.round(h * scale);
@@ -109,8 +110,13 @@ function frameJpeg(video) {
 // Safari doesn't ask for the camera again after every car. It's released when
 // WashPass goes to the background.
 let shared = null;
-async function getStream() {
-  if (shared && shared.getVideoTracks().some((t) => t.readyState === 'live')) return shared;
+function dropStream() { if (shared) { shared.getTracks().forEach((t) => t.stop()); shared = null; } }
+async function getStream(fresh = false) {
+  if (fresh) dropStream();
+  // Clover's own scanner can grab the camera (side button): a muted track
+  // looks "live" but shows a frozen picture, so open a new one
+  if (shared && shared.getVideoTracks().some((t) => t.readyState === 'live' && !t.muted)) return shared;
+  dropStream();
   shared = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
   });
@@ -120,6 +126,29 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && shared) { shared.getTracks().forEach((t) => t.stop()); shared = null; }
   });
+}
+
+// Agreement between reads: the same plate twice anywhere in the recent
+// reads, or three same-length reads that agree letter by letter (one odd
+// letter out per position is outvoted).
+function agree(reads) {
+  const seen = {};
+  for (const r of reads) { seen[r.plate] = (seen[r.plate] || 0) + 1; if (seen[r.plate] >= 2) return r; }
+  const byLen = {};
+  for (const r of reads) (byLen[r.plate.length] ||= []).push(r);
+  for (const group of Object.values(byLen)) {
+    if (group.length < 3) continue;
+    const L = group[0].plate.length;
+    let out = '';
+    for (let i = 0; i < L; i++) {
+      const n = {}; let best = '', bn = 0;
+      for (const r of group) { const ch = r.plate[i]; n[ch] = (n[ch] || 0) + 1; if (n[ch] > bn) { bn = n[ch]; best = ch; } }
+      if (bn < 2) { out = ''; break; }
+      out += best;
+    }
+    if (out) return { ...group[group.length - 1], plate: out };
+  }
+  return null;
 }
 
 const AUTO_KEY = 'wp-autoscan';
@@ -157,29 +186,34 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
   const [countdown, setCountdown] = useState(0);
   const triesRef = useRef(0);
   const lastRef = useRef(null);
-  const MAX_TRIES = 14;
+  const readsRef = useRef([]);
+  const [seeing, setSeeing] = useState('');
+  const AUTO_MS = 20000;
   const MIN_LEN = 5;
   useEffect(() => {
     if (!ready || mode !== 'scan' || !autoRead || pending) return undefined;
-    triesRef.current = 0; lastRef.current = null;
+    readsRef.current = []; setSeeing('');
+    const until = Date.now() + AUTO_MS;
     let alive = true;
     const loop = async () => {
-      if (!alive || doneRef.current || triesRef.current >= MAX_TRIES) { if (alive && triesRef.current >= MAX_TRIES) setMiss(true); return; }
+      if (!alive || doneRef.current) return;
+      if (Date.now() > until) { setMiss(true); return; }
       if (!busyRef.current) {
-        triesRef.current += 1;
-        const r = await readOnce();
+        const r = await readOnce({ quick: true });
         if (!alive) return;
         if (r && r.plate.length >= MIN_LEN) {
-          const last = lastRef.current;
-          if (last && last.plate === r.plate) { confirmPlate(r, true); return; }
-          // Keep the longer read when one is part of the other
-          if (last && last.plate.includes(r.plate)) { /* partial read: keep last */ }
-          else lastRef.current = r;
+          // A partial read (part of a longer one already seen) is ignored
+          if (!readsRef.current.some((x) => x.plate.length > r.plate.length && x.plate.includes(r.plate))) {
+            readsRef.current = [...readsRef.current, r].slice(-5);
+            setSeeing(r.plate);
+            const ok = agree(readsRef.current);
+            if (ok) { confirmPlate(ok, true); return; }
+          }
         }
       }
-      if (alive && !doneRef.current) setTimeout(loop, svc ? 1200 : 700);
+      if (alive && !doneRef.current) setTimeout(loop, svc ? 900 : 250);
     };
-    const t = setTimeout(loop, 1500); // time to aim and focus
+    const t = setTimeout(loop, 1000); // time to aim and focus
     return () => { alive = false; clearTimeout(t); };
   }, [ready, mode, autoRead, pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -204,34 +238,49 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
       return p;
     });
   }
-  function rescan() { doneRef.current = false; lastRef.current = null; triesRef.current = 0; setMiss(false); setPending(null); }
+  function rescan() { doneRef.current = false; readsRef.current = []; setSeeing(''); setMiss(false); setPending(null); }
   function editPending() { const p = pending; setPending(null); doneRef.current = false; setTyped(p?.plate || ''); if (p?.state) setSt(p.state); setMode('type'); }
 
   useEffect(() => {
     let stop = false;
     getWorker().catch(() => {}); // start loading the reader while the camera opens
     fetch('/api/plate-read', { headers: { 'x-staff-pin': pin || '' } }).then((r) => r.json()).then((d) => setSvc(Boolean(d.enabled))).catch(() => {});
-    (async () => {
-      try {
-        const stream = await getStream();
-        if (stop) return;
-        const v = videoRef.current;
-        v.srcObject = stream;
-        await v.play();
-        setAspect(v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null);
-        setReady(true);
-      } catch (e) {
-        setErr(/denied|NotAllowed/i.test(String(e?.name || e)) ? 'Camera access is off. Allow the camera for this site in Safari (aA › Website Settings › Camera), then try again.' : 'Couldn\'t open the camera on this device.');
-      }
-    })();
+    openCam(false, () => stop);
+    // Frozen picture (camera taken by another app): reopen it once
+    const wd = setInterval(() => {
+      const v = videoRef.current;
+      if (!v || !v.srcObject) return;
+      const t = v.currentTime;
+      if (wdRef.current.t === t && Date.now() - wdRef.current.at > 2500 && !wdRef.current.reopened) {
+        wdRef.current.reopened = true; openCam(true, () => stop);
+      } else if (wdRef.current.t !== t) { wdRef.current = { t, at: Date.now(), reopened: wdRef.current.reopened }; }
+    }, 800);
+    // Side button while the camera is open: fresh camera, then snap
+    const off = onHardwareKey(() => { openCam(true, () => stop).then(() => setTimeout(() => snap(), 700)); });
     // The camera stays on between scans (no new permission prompt each car)
-    return () => { stop = true; };
-  }, []);
+    return () => { stop = true; clearInterval(wd); off?.(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const wdRef = useRef({ t: -1, at: Date.now(), reopened: false });
+  async function openCam(fresh, stopped) {
+    try {
+      const stream = await getStream(fresh);
+      if (stopped()) return;
+      const v = videoRef.current;
+      v.srcObject = stream;
+      await v.play();
+      wdRef.current = { t: -1, at: Date.now(), reopened: wdRef.current.reopened };
+      setAspect(v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null);
+      setErr(''); setReady(true);
+    } catch (e) {
+      setErr(/denied|NotAllowed/i.test(String(e?.name || e)) ? 'Camera access is off. Allow the camera for this site in Safari (aA › Website Settings › Camera), then try again.' : 'Couldn\'t open the camera on this device. Close this and try again.');
+    }
+  }
 
   // One read of the frame in the box: { plate, state } or null
-  async function readOnce() {
+  async function readOnce({ quick = false, canvas: still = null } = {}) {
     const v = videoRef.current;
-    if (!v?.videoWidth || busyRef.current) return null;
+    if ((!v?.videoWidth && !still) || busyRef.current) return null;
     setBusy(true); busyRef.current = true;
     try {
       // Plate Recognizer first, when it's set up; the device's own reader otherwise
@@ -245,11 +294,11 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
           if (r.enabled && !r.error) return null;
         }
       } catch {}
-      const canvas = cropFrame(v);
+      const canvas = still || cropFrame(v);
       const w = await getWorker();
       let { data } = await w.recognize(canvas);
       let plate = pickPlate(data);
-      if (!plate) {
+      if (!plate && !quick) {
         await w.setParameters({ tessedit_pageseg_mode: '11' });
         ({ data } = await w.recognize(canvas));
         plate = pickPlate(data);
@@ -262,14 +311,35 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
     } finally { setBusy(false); busyRef.current = false; }
   }
 
-  // Tap: one read now, then the same check screen
-  async function read() {
-    if (doneRef.current || pending) return;
+  // Snap: grab the picture the moment it's tapped (they can lower the device),
+  // read it carefully, then the check screen. Two more frames break ties.
+  const pendingRef = useRef(null);
+  useEffect(() => { pendingRef.current = pending; }, [pending]);
+  const [frozen, setFrozen] = useState(null);
+  async function snap() {
+    if (doneRef.current || pendingRef.current) return;
+    const v = videoRef.current;
+    if (!v?.videoWidth) return;
+    // Wait for an auto-read in progress to finish
+    for (let i = 0; i < 40 && busyRef.current; i++) await new Promise((r) => setTimeout(r, 100));
     setMiss(false);
-    const r = await readOnce();
-    if (r) confirmPlate(r, false);
+    const shots = [cropFrame(v)];
+    setFrozen(shots[0].toDataURL('image/jpeg', 0.7));
+    await new Promise((r) => setTimeout(r, 120)); shots.push(cropFrame(v));
+    await new Promise((r) => setTimeout(r, 120)); shots.push(cropFrame(v));
+    const reads = [];
+    for (const c of shots) {
+      const r = await readOnce({ canvas: c });
+      if (r && r.plate.length >= 2) reads.push({ ...r, img: shots[0].toDataURL('image/jpeg', 0.7) });
+      if (svc && r) break; // the plate service reads once
+      const ok = agree(reads); if (ok) break;
+    }
+    setFrozen(null);
+    const best = agree(reads) || reads.sort((a, b) => b.plate.length - a.plate.length)[0];
+    if (best) confirmPlate(best, false);
     else setMiss(true);
   }
+  const read = snap;
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label="Scan a plate" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -281,17 +351,19 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
           <button type="button" role="tab" aria-selected={mode === 'type'} className={mode === 'type' ? 'on' : ''} onClick={() => setMode('type')}>⌨️ Type</button>
         </div>
         <div style={{ display: mode === 'scan' ? 'block' : 'none' }}>
-          <p className="lbl">{autoRead ? 'Fill the green box with the whole plate and hold steady.' : 'Fill the green box with the plate, then tap Read plate.'}</p>
+          <p className="lbl">{autoRead ? 'Fill the green box with the whole plate. It reads on its own, or tap Snap (or the side button).' : 'Fill the green box with the whole plate, then tap Snap or press the side button.'}</p>
           {/* The view takes the camera's own shape, so the green box sits over
               exactly the part of the picture that gets read */}
           <div className="scan-view" style={aspect ? { aspectRatio: String(aspect), width: `min(100%, calc(var(--scan-h) * ${aspect}))` } : undefined}>
             <video ref={videoRef} playsInline muted autoPlay onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setAspect(v.videoWidth / v.videoHeight); }} />
             <div className="scan-frame" style={{ width: `${FRAME_W * 100}%` }} />
+            {frozen && <img className="scan-frozen" src={frozen} alt="" />}
           </div>
+          {autoRead && seeing && !pending && !miss && <p className="lbl" style={{ textAlign: 'center', margin: '6px 0 0' }}>Seeing <b>{seeing}</b>… hold steady</p>}
           {err && <div className="err">{err}</div>}
           {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, or tap Type.</div>}
-          <button type="button" className="go" style={{ width: '100%', marginTop: 10, minHeight: 60, fontSize: 20 }} disabled={!ready || busy || Boolean(err)} onClick={read}>
-            {busy && !autoRead ? 'Reading…' : err ? 'Camera unavailable' : ready ? (autoRead && !miss ? 'Hold the plate in the box… (tap to read now)' : 'Read plate') : 'Opening camera…'}
+          <button type="button" className="go" style={{ width: '100%', marginTop: 10, minHeight: 60, fontSize: 20 }} disabled={!ready || Boolean(frozen) || Boolean(err)} onClick={snap}>
+            {frozen ? 'Reading the picture…' : err ? 'Camera unavailable' : ready ? '📸 Snap plate' : 'Opening camera…'}
           </button>
           {pending && (
             <div className="scan-confirm" role="alertdialog" aria-label="Check the plate">

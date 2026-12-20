@@ -537,3 +537,5 @@ button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-hei
 .scan-confirm img { width: 100%; max-height: 140px; object-fit: contain; border-radius: 10px; border: 2px solid #b7e000; background: #111; }
 .scan-confirm-plate { font-size: 44px; text-align: center; letter-spacing: .04em; margin: 10px 0 2px; color: #0c2236; }
 .scan-confirm .lbl { text-align: center; margin: 0 0 10px; }
+.scan-view { position: relative; }
+.scan-frozen { position: absolute; left: 10%; top: 50%; width: 80%; transform: translateY(-50%); border: 3px solid var(--lime, #d4ff00); border-radius: 8px; z-index: 3; }
