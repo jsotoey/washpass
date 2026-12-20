@@ -7,7 +7,7 @@ import PlateScanner, { autoScanOn } from './PlateScanner';
 import { HOME_STATE, STATES, maxLen, verifiedLimit, cleanPlate, plateKey, showPlate, splitKey } from '../lib/plates';
 import { useOffline, OfflineBar, localLookup, queueVisit, isNetError, reportNetError, reportNetOk } from '../lib/offline';
 import { inCloverApp, onCloverDevice, payOnDevice, printSlipOnDevice, printSlipWhy, printNote, exitToClover, onHardwareKey, setSideButton, deviceRole, setDeviceRole } from '../lib/native';
-import { slipForDevice } from '../lib/slip';
+import { slipForDevice, slipDueLine } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
 import useDeviceSignIn from './useDeviceSignIn';
@@ -1388,7 +1388,7 @@ export default function Greeter() {
                     <button className="ghost" type="button" style={{ width: '100%', marginTop: 8 }}
                       onClick={() => {
                         const sl = { orderId: detail.id, plate: detail.plate, tag: detail.tag, due: detail.paid ? 0 : (detail.total || detail.beforeTax || 0), time: Number(detail.created) || Date.now(),
-                          pkg: (detail.lines || []).filter((l) => !l.refunded).map((l) => l.name).join(' · '), note: detail.paid ? 'Paid' : '', care: detail.customer?.careNote || null, join: detail.joinPlan || null };
+                          pkg: (detail.lines || []).filter((l) => !l.refunded).map((l) => l.name).join(' · '), paid: Boolean(detail.paid), note: '', care: detail.customer?.careNote || null, join: detail.joinPlan || null };
                         if (!onDev) { setSlip(sl); setTimeout(() => window.print(), 50); return; }
                         const why = printSlipWhy(slipForDevice(sl, biz));
                         if (!why) setToast(printNote() || `Slip for ${fmt(detail.plate)} sent to printer`);
@@ -1562,7 +1562,7 @@ export default function Greeter() {
           <div className="s-biz">{biz}</div>
           <div className="s-plate">{fmt(slip.plate)}</div>
           <div className="s-pkg">{slip.pkg}</div>
-          <div className="s-row"><span>{slip.tag === 'MEMBER' ? 'MEMBER WASH' : slip.tag === 'FREEWASH' ? 'FREE LOYALTY WASH' : slip.tag === 'MEMBERPAID' ? 'MEMBER EXTRA WASH' : 'PAID WASH'}</span><b>{money(slip.due)}</b></div>
+          <div className="s-row"><b>{slipDueLine(slip)}</b></div>
           <div className="s-note">{slip.note}</div>
           {slip.care && <div className="s-note" style={{ fontWeight: 700 }}>Car: {slip.care}</div>}
           <div className="s-time">{new Date(slip.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })}</div>
