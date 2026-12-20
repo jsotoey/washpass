@@ -438,7 +438,7 @@ export default function Counter() {
             {unpaid.map((t) => (
               <button type="button" key={t.id} className={`ct-row ${sel?.orderId === t.id ? 'on' : ''}`} onClick={() => open({ orderId: t.id })}>
                 <span className="ct-plate">{showPlate(t.plate)}</span>
-                <span className="ct-sub">{t.wash || '—'} · {clock(t.time)}{t.tag === 'MEMBER' ? ' · member' : t.total ? ` · ${money(t.total)}` : ''}</span>
+                <span className="ct-sub">{t.wash || '—'} · {clock(t.time)}{t.tag === 'MEMBER' ? ' · member' : t.joinPlan && !t.paid ? ` · joining ${t.joinPlan}` : t.total ? ` · ${money(t.total)}` : ''}</span>
               </button>
             ))}
           </div>
@@ -500,7 +500,7 @@ export default function Counter() {
               {/* Things to say or know, in order of importance */}
               {info && (
                 <div className="ct-mention">
-                  {joining && !skipJoin && <p className="good"><b>Joining {ticket.joinPlan}.</b> Tap Start membership and have them dip their card. Today&apos;s wash is included.</p>}
+                  {joining && !skipJoin && <p className="good"><b>Joining {ticket.joinPlan}.</b> {join ? 'Today\'s wash is included.' : 'Tap Start, then have them sign and dip their card. Today\'s wash is included.'}</p>}
                   {status === 'payfail' && <p className="bad"><b>Monthly charge was declined.</b> Ask for a new card, then tap Update card. Their membership turns back on.</p>}
                   {info.memberWashUsed && ticket?.tag !== 'MEMBER' && <p className="bad"><b>Already used today's member wash</b> ({info.memberWashesToday}/{info.dailyLimit}). This one is at the regular price.</p>}
                   {freeReady && <p className="good"><b>Free wash earned!</b> {info.punches} of {L} washes. Tell them it's on the house.</p>}
@@ -577,7 +577,16 @@ export default function Counter() {
               )}
 
               {/* Start membership */}
-              {join && join.step !== 'done' && (
+              {join && join.step === 'qr' && join.qr && (
+                <div className="ct-join-box" style={{ textAlign: 'center' }}>
+                  <h3>Sign up on their phone · {showPlate(sel.plate)}</h3>
+                  <img src={join.qr} alt="Sign-up QR code" style={{ width: 260, maxWidth: '80%' }} />
+                  <p className="ct-sub">Customer scans with their phone camera and enters their card on Clover&apos;s secure page. This screen updates by itself when they finish.</p>
+                  {err && <div className="ct-sub" style={{ color: 'var(--bad, #c0392b)', fontWeight: 600 }}>{err}</div>}
+                  <button type="button" className="ct-ghost dark" onClick={() => setJoin((j) => ({ ...j, step: 'pick', qr: null, qrId: null }))}>Back</button>
+                </div>
+              )}
+              {join && join.step !== 'done' && join.step !== 'qr' && (
                 <div className="ct-join-box">
                   <h3>Start membership · {showPlate(sel.plate)}</h3>
                   <div className="ct-plans">
@@ -605,13 +614,6 @@ export default function Counter() {
                       </>
                     );
                   })()}
-                  {join.step === 'qr' && join.qr && (
-                    <div style={{ textAlign: 'center', margin: '8px 0' }}>
-                      <img src={join.qr} alt="Sign-up QR code" style={{ width: 240, maxWidth: '80%' }} />
-                      <p className="ct-sub">Customer scans with their phone camera and enters their card on Clover&apos;s secure page. This updates by itself when they finish.</p>
-                      <button type="button" className="ct-ghost dark" onClick={() => setJoin((j) => ({ ...j, step: 'sign', qr: null }))}>Back</button>
-                    </div>
-                  )}
                   {err && <div className="ct-sub" style={{ color: 'var(--bad, #c0392b)', fontWeight: 600, margin: '8px 0' }}>{err}</div>}
                   {join.planId && ['pick', 'sign'].includes(join.step) && (
                     <button type="button" className={join.noVault ? 'ct-pay' : 'ct-ghost dark'} style={{ width: '100%', margin: '6px 0' }} onClick={phoneJoin}>Sign up on their phone (QR code)</button>
