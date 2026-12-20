@@ -580,7 +580,7 @@ export default function Counter() {
               {join && join.step === 'qr' && join.qr && (
                 <div className="ct-join-box" style={{ textAlign: 'center' }}>
                   <h3>Sign up on their phone · {showPlate(sel.plate)}</h3>
-                  <img src={join.qr} alt="Sign-up QR code" style={{ width: 260, maxWidth: '80%' }} />
+                  <img src={join.qr} alt="Sign-up QR code" style={{ width: 260, maxWidth: '80%', display: 'block', margin: '8px auto' }} />
                   <p className="ct-sub">Customer scans with their phone camera and enters their card on Clover&apos;s secure page. This screen updates by itself when they finish.</p>
                   {err && <div className="ct-sub" style={{ color: 'var(--bad, #c0392b)', fontWeight: 600 }}>{err}</div>}
                   <button type="button" className="ct-ghost dark" onClick={() => setJoin((j) => ({ ...j, step: 'pick', qr: null, qrId: null }))}>Back</button>
