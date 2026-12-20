@@ -5,7 +5,7 @@ import { orderFromCode } from '../../lib/barcode';
 import { slipForDevice } from '../../lib/slip';
 import {
   inCloverApp, onCloverDevice, payOnDevice, canPayCard, exitToClover, canOpenRegister, payInRegister, canSaleOrder, saleOrderOnDevice, saveCardOnDevice, printSlipOnDevice, printSlipWhy,
-  startScanOnDevice, onScan, setSideButton, setDeviceRole,
+  startScanOnDevice, onScan, canJoinCharge, joinChargeOnDevice, setSideButton, setDeviceRole,
 } from '../../lib/native';
 import { useOffline, OfflineBar, localLookup } from '../../lib/offline';
 import AboutLine from '../AboutLine';
@@ -43,6 +43,8 @@ export default function Counter() {
   const [toast, setToast] = useState('');
   const [join, setJoin] = useState(null); // { planId, name, phone, email, step }
   const [skipJoin, setSkipJoin] = useState(false);
+  // On the Clover device the on-screen keyboard only opens when the field is tapped (scans don't need it)
+  const [kb, setKb] = useState(false);
   const [note, setNote] = useState(null); // editing care note text
   const [confirmCancel, setConfirmCancel] = useState(false);
   const inputRef = useRef(null);
@@ -105,6 +107,7 @@ export default function Counter() {
 
   // Open a car: its customer info, and today's ticket if there is one
   const open = useCallback(async ({ plate, orderId }) => {
+    try { if (onCloverDevice()) document.activeElement?.blur?.(); } catch {}
     setErr(''); setResults(null); setJoin(null); setNote(null); setConfirmCancel(false);
     setSel({ plate, orderId }); setInfo(null); setTicket(null); setBusy('open');
     try {
@@ -220,6 +223,19 @@ export default function Counter() {
       const card = await saveCardOnDevice();
       if (!card?.ok || !card.token) { setJoin((j) => ({ ...j, step: 'dip2fail' })); setErr(card?.error || 'Card not saved. Try again.'); return; }
       token = card.token;
+    } else if (canJoinCharge()) {
+      // One tap: Clover saves the card, then charges the first month to it
+      setJoin((j) => ({ ...j, step: 'dip' }));
+      let so;
+      try { so = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'signupOrder', plate: sel.plate, planId: plan.id }) }); }
+      catch (e) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(e.message); return; }
+      const sale = await joinChargeOnDevice(so.orderId, so.amount, `join-${sel.plate}`.slice(0, 32));
+      if (!sale?.ok || !sale.token) {
+        if (sale?.ok && sale.paymentId) { paidInStore = { orderId: so.orderId, paymentId: sale.paymentId }; setJoin((j) => ({ ...j, step: 'dip2fail', paidInStore })); setErr('First month is paid, but Clover did not return the saved card. Tap Try again to save it (no second charge).'); return; }
+        setJoin((j) => ({ ...j, step: 'sign' })); setErr(sale?.error || 'Card not charged. Try again.'); return;
+      }
+      paidInStore = { orderId: so.orderId, paymentId: sale.paymentId };
+      token = sale.token; last4 = sale.last4 || '';
     } else if (canSaleOrder()) {
       // 1. First month as an in-store card sale on its own Clover order
       setJoin((j) => ({ ...j, step: 'dip' }));
@@ -364,6 +380,7 @@ export default function Counter() {
         <aside className="ct-left">
           <form className="ct-search" onSubmit={(e) => { e.preventDefault(); handle(q); }}>
             <input ref={inputRef} className="ct-field" autoFocus value={q} onChange={(e) => setQ(e.target.value)}
+              inputMode={onDev && !kb ? 'none' : 'text'} onPointerDown={() => setKb(true)} onBlur={() => setKb(false)}
               placeholder="Scan slip, or plate / name / phone" aria-label="Scan or search" autoCapitalize="characters" autoComplete="off" />
             <button className="ct-go" type="submit" disabled={!q.trim() || busy === 'search'}>{busy === 'search' ? '…' : 'Find'}</button>
           </form>
@@ -453,13 +470,23 @@ export default function Counter() {
                   {status !== 'member' && status !== 'payfail' && info.history?.pitch && (
                     <p className="pitch"><b>Membership pitch:</b> about {money(info.history.pitch.monthlySpend)} a month on washes. {info.history.pitch.planName} is {money(info.history.pitch.amount)}/month{info.history.pitch.saves > 0 ? `, saves ${money(info.history.pitch.saves)}` : ''}.</p>
                   )}
-                  {status !== 'member' && !freeReady && <p className="muted">Loyalty: {info.punches || 0} of {L}{info.pendingPunches ? ` (+${info.pendingPunches} today)` : ''}</p>}
+                  {status !== 'member' && !freeReady && !joining && <p className="muted">Loyalty: {info.punches || 0} of {L}{info.pendingPunches ? ` (+${info.pendingPunches} today)` : ''}</p>}
                   {status === 'member' && m?.nextCharge && <p className="muted">Next charge {money(m.amount)} on {dayName(m.nextCharge)} · member since {dayName(m.since)}</p>}
                 </div>
               )}
 
               {/* Today's ticket */}
-              {ticket ? (
+              {joining && !skipJoin ? (() => {
+                const jp = (info.plans || []).find((p) => p.name === ticket.joinPlan);
+                return (
+                  <div className="ct-ticket">
+                    <div className="ct-ticket-h"><span>Today · joining</span><span className="ct-paidtag">Not paid</span></div>
+                    <div className="ct-line"><span>{ticket.joinPlan} · first month</span><span>{jp ? money(jp.amount) : ''}</span></div>
+                    <div className="ct-line disc"><span>{(ticket.lines || []).map((l) => l.name).join(', ') || 'Wash'} · included</span><span>$0.00</span></div>
+                    <div className="ct-line total"><span>Charge today</span><span>{jp ? money(jp.amount) : ''}</span></div>
+                  </div>
+                );
+              })() : ticket ? (
                 <div className="ct-ticket">
                   <div className="ct-ticket-h">
                     <span>Ticket · {clock(ticket.created)}</span>
@@ -532,13 +559,14 @@ export default function Counter() {
                       </>
                     );
                   })()}
+                  {err && <div className="ct-sub" style={{ color: 'var(--bad, #c0392b)', fontWeight: 600, margin: '8px 0' }}>{err}</div>}
                   <div className="ct-row2">
                     <button type="button" className="ct-ghost dark" onClick={() => (join.step === 'sign' ? setJoin((j) => ({ ...j, step: 'pick', signature: null })) : setJoin(null))} disabled={!['pick', 'sign'].includes(join.step)}>Back</button>
                     {join.step === 'pick' ? (
                       <button type="button" className="ct-join" onClick={() => setJoin((j) => ({ ...j, step: 'sign' }))} disabled={!join.planId || !contactOk(join)}>Customer signs</button>
                     ) : (
                       <button type="button" className="ct-join" onClick={startJoin} disabled={!join.signature || !['sign', 'dip2fail'].includes(join.step)}>
-                        {join.step === 'dip' ? 'Dip or tap card on the device…' : join.step === 'dip2' ? 'Tap the card once more to save it…' : join.step === 'saving' ? 'Starting membership…' : join.step === 'dip2fail' ? 'Try again' : 'Agreed · Dip card'}
+                        {join.step === 'dip' ? 'Tap, dip or swipe the card…' : join.step === 'dip2' ? 'Tap the card once more to save it…' : join.step === 'saving' ? 'Starting membership…' : join.step === 'dip2fail' ? 'Save card (already paid)' : 'Agreed · Dip card'}
                       </button>
                     )}
                   </div>

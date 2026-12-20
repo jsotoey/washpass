@@ -143,6 +143,36 @@ class CloverBridge(private val activity: MainActivity) {
     }
     private var pendingSaleOrder: String? = null
 
+    /**
+     * Membership sign-up with ONE card tap: save the card first (tap/dip/swipe),
+     * then charge the first month to that saved card on the given order, with no
+     * second tap. Nothing is charged if the card can't be saved. Answers on the
+     * "sale" channel with { ok, paymentId, last4, token }.
+     */
+    private var pendingJoin: Triple<String, Long, String>? = null
+    private var joinToken: String? = null
+    @JavascriptInterface
+    fun joinCharge(orderId: String, amount: Long, externalId: String) {
+        pendingJoin = Triple(orderId, amount, externalId)
+        joinToken = null
+        vaultCard()
+    }
+    private fun chargeVaulted(card: Any, j: Triple<String, Long, String>) {
+        val acct = account() ?: run { activity.toPage("sale", fail(j.first, "Not a Clover device.")); return }
+        try {
+            val reqCls = Class.forName("com.clover.sdk.v3.remotepay.SaleRequest")
+            val req = reqCls.getConstructor().newInstance()
+            reqCls.getMethod("setAmount", java.lang.Long::class.java).invoke(req, j.second)
+            reqCls.getMethod("setExternalId", String::class.java).invoke(req, j.third.take(32))
+            reqCls.getMethod("setOrderId", String::class.java).invoke(req, j.first)
+            reqCls.getMethod("setVaultedCard", Class.forName("com.clover.sdk.v3.payments.VaultedCard")).invoke(req, card)
+            pendingSaleOrder = j.first
+            withConnector(acct, "sale", j.first) { c -> c.javaClass.getMethod("sale", reqCls).invoke(c, req) }
+        } catch (e: Throwable) {
+            activity.toPage("sale", fail(j.first, "Card saved, but the first month couldn't be charged: ${e.cause?.message ?: e.message}"))
+        }
+    }
+
     private fun onSale(resp: Any?) {
         val orderId = pendingSaleOrder
         pendingSaleOrder = null
@@ -162,7 +192,8 @@ class CloverBridge(private val activity: MainActivity) {
                 .put("paymentId", g(pay, "getId") as? String ?: "")
                 .put("amount", g(pay, "getAmount") as? Long ?: 0L)
                 .put("last4", g(ct, "getLast4") as? String ?: "")
-                .put("token", g(vc, "getToken") as? String ?: "")
+                .put("token", (g(vc, "getToken") as? String)?.takeIf { it.isNotEmpty() } ?: joinToken ?: "")
+            joinToken = null
             activity.toPage("sale", out.toString())
         } catch (e: Throwable) {
             activity.toPage("sale", fail(orderId, "Couldn't read the card reader's answer."))
@@ -252,6 +283,7 @@ class CloverBridge(private val activity: MainActivity) {
         return c
     }
 
+    private fun chan(c: String) = if (c == "vault" && pendingJoin != null) "sale" else c
     @Volatile private var connected = false
     @Volatile private var pendingVault = false
     private val waiting = mutableListOf<(Any) -> Unit>()
@@ -272,14 +304,15 @@ class CloverBridge(private val activity: MainActivity) {
         // Some Clover builds don't announce the connection: try anyway after 3s
         mainH.postDelayed({
             if (!connected && synchronized(waiting) { waiting.remove(fn) }) {
-                runCatching { fn(c) }.onFailure { e -> activity.toPage(channel, fail(orderId, "Card reader error: ${e.cause?.message ?: e.message}")) }
+                runCatching { fn(c) }.onFailure { e -> activity.toPage(chan(channel), fail(pendingJoin?.first ?: orderId, "Card reader error: ${e.cause?.message ?: e.message}")) }
                 // Still no answer from the reader: let the screen go back
                 mainH.postDelayed({
                     if ((if (channel == "sale") pendingSaleOrder != null else pendingVault) && activity.resumed) {
                         if (channel == "sale") pendingSaleOrder = null else pendingVault = false
                         runCatching { connector?.javaClass?.getMethod("dispose")?.invoke(connector) }
                         connector = null
-                        activity.toPage(channel, fail(orderId, "The card reader didn't start. Tap Try again; if it keeps happening, restart the Flex."))
+                        val jj = pendingJoin; pendingJoin = null; if (jj != null) { activity.toPage("sale", fail(jj.first, "The card reader didn't start. Nothing was charged. Tap Try again; if it keeps happening, restart the Flex.")); return@postDelayed }
+                        activity.toPage(chan(channel), fail(pendingJoin?.first ?: orderId, "The card reader didn't start. Tap Try again; if it keeps happening, restart the Flex."))
                     }
                 }, 20000)
             }
@@ -288,6 +321,24 @@ class CloverBridge(private val activity: MainActivity) {
 
     private fun onVault(resp: Any?) {
         pendingVault = false
+        val j = pendingJoin
+        if (j != null) {
+            pendingJoin = null
+            try {
+                val ok = resp != null && (resp.javaClass.getMethod("getSuccess").invoke(resp) as? Boolean ?: false)
+                if (!ok) {
+                    val reason = runCatching { resp?.javaClass?.getMethod("getMessage")?.invoke(resp) as? String }.getOrNull()
+                    activity.toPage("sale", fail(j.first, "Card not read: ${reason ?: "try again"}. Nothing was charged.")); return
+                }
+                val card = resp!!.javaClass.getMethod("getCard").invoke(resp)
+                joinToken = runCatching { card?.javaClass?.getMethod("getToken")?.invoke(card) as? String }.getOrNull()
+                if (card == null || joinToken.isNullOrEmpty()) { activity.toPage("sale", fail(j.first, "Clover didn't return a saved card. Nothing was charged.")); return }
+                chargeVaulted(card, j)
+            } catch (e: Throwable) {
+                activity.toPage("sale", fail(j.first, "Couldn't read the card reader's answer. Nothing was charged."))
+            }
+            return
+        }
         try {
             if (resp == null) { activity.toPage("vault", fail(null, "No answer from the card reader.")); return }
             val success = resp.javaClass.getMethod("getSuccess").invoke(resp) as? Boolean ?: false
