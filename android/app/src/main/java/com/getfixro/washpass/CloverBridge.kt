@@ -303,9 +303,16 @@ class CloverBridge(private val activity: MainActivity) {
             activity.runOnUiThread {
                 try {
                     val bmp = SlipImage.render(data)
-                    val builder = com.clover.sdk.v1.printer.job.ImagePrintJob.Builder().bitmap(bmp)
-                    val job = builder.build()
-                    job.print(activity, acct)
+                    // ImagePrintJob2: Clover's current picture job (the old
+                    // ImagePrintJob couldn't save its temp file on the Flex)
+                    try {
+                        com.clover.sdk.v1.printer.job.ImagePrintJob2.Builder(activity).bitmap(bmp).build().print(activity, acct)
+                    } catch (e2: Throwable) {
+                        val first = why(e2)
+                        try {
+                            com.clover.sdk.v1.printer.job.ImagePrintJob.Builder().bitmap(SlipImage.render(data)).build().print(activity, acct)
+                        } catch (e3: Throwable) { throw RuntimeException("v2: $first; v1: ${why(e3)}") }
+                    }
                 } catch (e: Throwable) { err.set(why(e)) }
                 done.countDown()
             }
