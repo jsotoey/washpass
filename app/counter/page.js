@@ -41,7 +41,8 @@ export default function Counter() {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
-  const [join, setJoin] = useState(null); // { planId, name, phone, step }
+  const [join, setJoin] = useState(null); // { planId, name, phone, email, step }
+  const [skipJoin, setSkipJoin] = useState(false);
   const [note, setNote] = useState(null); // editing care note text
   const [confirmCancel, setConfirmCancel] = useState(false);
   const inputRef = useRef(null);
@@ -97,7 +98,7 @@ export default function Counter() {
     return () => clearInterval(t);
   }, [pin, day, loadQueue]);
 
-  const clear = () => {
+  const clear = () => { setSkipJoin(false);
     setSel(null); setInfo(null); setTicket(null); setResults(null); setJoin(null); setNote(null);
     setConfirmCancel(false); setErr(''); setQ(''); focusInput();
   };
@@ -198,6 +199,7 @@ export default function Counter() {
     else setErr(r?.error || 'Payment did not go through.');
   };
 
+  const contactOk = (j) => /\S+@\S+\.\S+/.test(j?.email || '') || String(j?.phone || '').replace(/\D/g, '').length >= 10;
   const termsFor = (p) => {
     const day = new Date().getDate();
     const sfx = [, 'st', 'nd', 'rd'][day % 10 > 3 || Math.floor(day / 10) === 1 ? 0 : day % 10] || 'th';
@@ -245,7 +247,7 @@ export default function Counter() {
     setJoin((j) => ({ ...j, step: 'saving' }));
     try {
       const replace = ticket && !ticket.paid && ticket.id && ticket.tag !== 'MEMBER' ? ticket.id : null;
-      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, replaceOrderId: replace, paidInStore, agreement }) });
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, email: join.email || undefined, replaceOrderId: replace, paidInStore, agreement }) });
       const done = { step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card || (last4 ? `card ending ${last4}` : null), signed: Boolean(r.agreementSaved), warn: r.subscriptionError || r.replaceError || null };
       say(`${showPlate(sel.plate)} is now a member`);
       await open({ plate: sel.plate, orderId: r.memberTicket?.orderId || null });
@@ -322,6 +324,8 @@ export default function Counter() {
   const L = info?.loyaltyWashes || 10;
   const freeReady = status !== 'member' && (info?.punches || 0) >= L;
   const due = ticket ? (ticket.total ?? ticket.beforeTax) : null;
+  // Greeter sent this car to join: the membership is the sale, not the wash
+  const joining = Boolean(ticket?.joinPlan && !ticket.paid && info && info.status !== 'member');
 
   return (
     <div className="ct">
@@ -471,7 +475,7 @@ export default function Counter() {
               {/* Actions */}
               {info && !join && note === null && !confirmCancel && (
                 <div className="ct-actions">
-                  {ticket && !ticket.paid && (
+                  {ticket && !ticket.paid && (!joining || skipJoin) && (
                     <>
                       <button type="button" className="ct-pay" onClick={() => pay('register')} disabled={busy === 'pay'}>
                         {busy === 'pay' ? 'In Clover…' : onDev ? `Pay ${money(due)} in Clover` : `Pay ${money(due)} in Clover Orders`}
@@ -484,10 +488,11 @@ export default function Counter() {
                     </>
                   )}
                   {(status === 'new' || status === 'regular') && (info.plans || []).length > 0 && (
-                    <button type="button" className="ct-join" onClick={() => setJoin({ step: 'pick', planId: (ticket?.joinPlan && info.plans.find((p) => p.name === ticket.joinPlan)?.id) || (info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null), name: info.customer?.name || '', phone: info.customer?.phone || '' })}>
-                      Start membership
+                    <button type="button" className={joining && !skipJoin ? 'ct-pay' : 'ct-join'} onClick={() => setJoin({ step: 'pick', planId: (ticket?.joinPlan && info.plans.find((p) => p.name === ticket.joinPlan)?.id) || (info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null), name: info.customer?.name || '', phone: info.customer?.phone || '', email: info.customer?.email || '' })}>
+                      {joining && !skipJoin ? `Start ${ticket.joinPlan}` : 'Start membership'}
                     </button>
                   )}
+                  {joining && !skipJoin && <button type="button" className="linkbtn" style={{ display: 'block', margin: '6px auto' }} onClick={() => setSkipJoin(true)}>Didn&apos;t join? Charge today&apos;s wash instead</button>}
                   <div className="ct-row2">
                     {(status === 'payfail' || status === 'member') && <button type="button" className="ct-ghost dark" onClick={updateCard} disabled={busy === 'card'}>{busy === 'card' ? 'Dip the new card…' : 'Update card'}</button>}
                     <button type="button" className="ct-ghost dark" onClick={() => setNote(info.careNote || '')}>{info.careNote ? 'Edit note' : 'Add note'}</button>
@@ -511,15 +516,17 @@ export default function Counter() {
                   </div>
                   <div className="ct-two">
                     <input className="ct-field" placeholder="Name (optional)" value={join.name} onChange={(e) => setJoin((j) => ({ ...j, name: e.target.value }))} disabled={join.step !== 'pick'} />
-                    <input className="ct-field" placeholder="Phone (optional)" inputMode="tel" value={join.phone} onChange={(e) => setJoin((j) => ({ ...j, phone: e.target.value }))} disabled={join.step !== 'pick'} />
+                    <input className="ct-field" placeholder="Mobile" inputMode="tel" value={join.phone} onChange={(e) => setJoin((j) => ({ ...j, phone: e.target.value }))} disabled={join.step !== 'pick'} />
                   </div>
+                  <input className="ct-field" style={{ width: '100%', marginTop: 8 }} placeholder="Email" type="email" inputMode="email" autoCapitalize="off" value={join.email || ''} onChange={(e) => setJoin((j) => ({ ...j, email: e.target.value.trim() }))} disabled={join.step !== 'pick'} />
+                  <p className="ct-sub" style={{ margin: '4px 0 0' }}>Email or mobile is required, so we can reach them if the card is declined.</p>
                   {join.planId && (() => {
                     const p = info.plans.find((x) => x.id === join.planId);
                     return (
                       <>
                         <p className="ct-terms">
                           Customer agrees: <b>{termsFor(p)}</b>
-                          {ticket && !ticket.paid && ticket.tag !== 'MEMBER' ? ' Today\'s wash is included, so this ticket becomes a member wash.' : ''}
+                          {ticket && !ticket.paid && ticket.tag !== 'MEMBER' ? ' Today\'s wash is included: the wash ticket is replaced by a $0 member wash, so only the first month is charged.' : ''}
                         </p>
                         {join.step !== 'pick' && <SignaturePad onChange={(sig) => setJoin((j) => ({ ...j, signature: sig }))} />}
                       </>
@@ -528,7 +535,7 @@ export default function Counter() {
                   <div className="ct-row2">
                     <button type="button" className="ct-ghost dark" onClick={() => (join.step === 'sign' ? setJoin((j) => ({ ...j, step: 'pick', signature: null })) : setJoin(null))} disabled={!['pick', 'sign'].includes(join.step)}>Back</button>
                     {join.step === 'pick' ? (
-                      <button type="button" className="ct-join" onClick={() => setJoin((j) => ({ ...j, step: 'sign' }))} disabled={!join.planId}>Customer signs</button>
+                      <button type="button" className="ct-join" onClick={() => setJoin((j) => ({ ...j, step: 'sign' }))} disabled={!join.planId || !contactOk(join)}>Customer signs</button>
                     ) : (
                       <button type="button" className="ct-join" onClick={startJoin} disabled={!join.signature || !['sign', 'dip2fail'].includes(join.step)}>
                         {join.step === 'dip' ? 'Dip or tap card on the device…' : join.step === 'dip2' ? 'Tap the card once more to save it…' : join.step === 'saving' ? 'Starting membership…' : join.step === 'dip2fail' ? 'Try again' : 'Agreed · Dip card'}

@@ -592,7 +592,7 @@ export default function Greeter() {
     try {
       const d = await api('/api/tickets', { method: 'POST', body });
       setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
-      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, pitch: !opts.joinPlan && cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null, join: opts.joinPlan || null };
+      const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, joinPrice: opts.joinPlan ? (() => { const pl = (info.plans || []).find((x) => x.name === opts.joinPlan); return pl ? money(pl.amount) : null; })() : null, pitch: !opts.joinPlan && cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null, join: opts.joinPlan || null };
       setSlip(newSlip);
       // The device prints its own slip with the ticket barcode for the counter
       if (devPrint) {

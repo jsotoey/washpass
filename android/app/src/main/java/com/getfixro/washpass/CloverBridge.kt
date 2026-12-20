@@ -126,7 +126,6 @@ class CloverBridge(private val activity: MainActivity) {
         val acct = account()
         if (acct == null) { activity.toPage("sale", fail(orderId, "Not a Clover device.")); return }
         try {
-            val c = connector ?: makeConnector(acct).also { connector = it }
             val reqCls = Class.forName("com.clover.sdk.v3.remotepay.SaleRequest")
             val req = reqCls.getConstructor().newInstance()
             reqCls.getMethod("setAmount", java.lang.Long::class.java).invoke(req, amount)
@@ -137,7 +136,7 @@ class CloverBridge(private val activity: MainActivity) {
                 reqCls.getMethod("setCardEntryMethods", java.lang.Integer::class.java).invoke(req, entry)
             }
             pendingSaleOrder = orderId
-            c.javaClass.getMethod("sale", reqCls).invoke(c, req)
+            withConnector(acct, "sale", orderId) { c -> c.javaClass.getMethod("sale", reqCls).invoke(c, req) }
         } catch (e: Throwable) {
             activity.toPage("sale", fail(orderId, "Couldn't start the card reader: ${e.cause?.message ?: e.message}"))
         }
@@ -220,10 +219,10 @@ class CloverBridge(private val activity: MainActivity) {
         val acct = account()
         if (acct == null) { activity.toPage("vault", fail(null, "Not a Clover device.")); return }
         try {
-            val c = connector ?: makeConnector(acct).also { connector = it }
             // Default entry methods: tap, dip and swipe
             val entry = Class.forName("com.clover.connector.sdk.v3.CardEntryMethods").getField("DEFAULT").getInt(null)
-            c.javaClass.getMethod("vaultCard", Int::class.javaPrimitiveType).invoke(c, entry)
+            pendingVault = true
+            withConnector(acct, "vault", null) { c -> c.javaClass.getMethod("vaultCard", Int::class.javaPrimitiveType).invoke(c, entry) }
         } catch (e: Throwable) {
             activity.toPage("vault", fail(null, "Couldn't start the card reader: ${e.cause?.message ?: e.message}"))
         }
@@ -233,6 +232,8 @@ class CloverBridge(private val activity: MainActivity) {
         val listenerCls = Class.forName("com.clover.sdk.v3.connector.IPaymentConnectorListener")
         val handler = InvocationHandler { proxy, method, args ->
             when (method.name) {
+                "onDeviceConnected", "onDeviceReady" -> onConnected()
+                "onDeviceDisconnected" -> { connected = false }
                 "onVaultCardResponse" -> onVault(args?.getOrNull(0))
                 "onSaleResponse" -> onSale(args?.getOrNull(0))
                 "hashCode" -> System.identityHashCode(proxy)
@@ -244,10 +245,49 @@ class CloverBridge(private val activity: MainActivity) {
         val listener = Proxy.newProxyInstance(listenerCls.classLoader, arrayOf(listenerCls), handler)
         val cls = Class.forName("com.clover.connector.sdk.v3.PaymentConnector")
         val ctor = cls.constructors.first { it.parameterTypes.size == 4 && it.parameterTypes[3] == String::class.java }
-        return ctor.newInstance(activity, acct, listener, BuildConfig.CLOVER_RAID)
+        val c = ctor.newInstance(activity, acct, listener, BuildConfig.CLOVER_RAID)
+        // Bind to Clover's payment service; calls made before it's bound were
+        // silently dropped (the "Dip or tap card" screen that never asked)
+        runCatching { c.javaClass.getMethod("initializeConnection").invoke(c) }
+        return c
+    }
+
+    @Volatile private var connected = false
+    @Volatile private var pendingVault = false
+    private val waiting = mutableListOf<(Any) -> Unit>()
+    private val mainH = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun onConnected() {
+        connected = true
+        val c = connector ?: return
+        val todo = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
+        todo.forEach { f -> runCatching { f(c) }.onFailure { e -> activity.toPage("sale", fail(pendingSaleOrder, "Card reader error: ${e.cause?.message ?: e.message}")) } }
+    }
+
+    /** Runs fn once the payment connector is bound; gives up with an error after 20s. */
+    private fun withConnector(acct: Account, channel: String, orderId: String?, fn: (Any) -> Unit) {
+        val c = connector ?: makeConnector(acct).also { connector = it; connected = false }
+        if (connected) { fn(c); return }
+        synchronized(waiting) { waiting.add(fn) }
+        // Some Clover builds don't announce the connection: try anyway after 3s
+        mainH.postDelayed({
+            if (!connected && synchronized(waiting) { waiting.remove(fn) }) {
+                runCatching { fn(c) }.onFailure { e -> activity.toPage(channel, fail(orderId, "Card reader error: ${e.cause?.message ?: e.message}")) }
+                // Still no answer from the reader: let the screen go back
+                mainH.postDelayed({
+                    if ((if (channel == "sale") pendingSaleOrder != null else pendingVault) && activity.resumed) {
+                        if (channel == "sale") pendingSaleOrder = null else pendingVault = false
+                        runCatching { connector?.javaClass?.getMethod("dispose")?.invoke(connector) }
+                        connector = null
+                        activity.toPage(channel, fail(orderId, "The card reader didn't start. Tap Try again; if it keeps happening, restart the Flex."))
+                    }
+                }, 20000)
+            }
+        }, 3000)
     }
 
     private fun onVault(resp: Any?) {
+        pendingVault = false
         try {
             if (resp == null) { activity.toPage("vault", fail(null, "No answer from the card reader.")); return }
             val success = resp.javaClass.getMethod("getSuccess").invoke(resp) as? Boolean ?: false

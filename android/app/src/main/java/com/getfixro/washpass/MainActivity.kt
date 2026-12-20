@@ -169,7 +169,7 @@ class MainActivity : AppCompatActivity() {
      * also poll whether it's running while WashPass is on screen.
      */
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var resumed = false
+    var resumed = false
     private var lastTake = 0L
     private var pendingPlateCam = false
 
