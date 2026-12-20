@@ -531,3 +531,9 @@ button.home-nums { border: 0; padding: 0; background: none; width: 100%; min-hei
   .plate-row .plate-go { grid-column: 1 / -1; height: 52px; font-size: 20px; }
   .platein2 { font-family: 'Barlow Condensed', sans-serif; font-size: 34px; letter-spacing: .02em; padding: 0 84px 0 8px; }
 }
+
+/* Plate check after a camera read */
+.scan-confirm { position: absolute; inset: 0; background: rgba(255,255,255,.97); border-radius: inherit; padding: 18px; display: flex; flex-direction: column; justify-content: center; z-index: 5; }
+.scan-confirm img { width: 100%; max-height: 140px; object-fit: contain; border-radius: 10px; border: 2px solid #b7e000; background: #111; }
+.scan-confirm-plate { font-size: 44px; text-align: center; letter-spacing: .04em; margin: 10px 0 2px; color: #0c2236; }
+.scan-confirm .lbl { text-align: center; margin: 0 0 10px; }

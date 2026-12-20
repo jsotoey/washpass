@@ -148,22 +148,64 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [miss, setMiss] = useState(false);
-  // Read on its own (no tap): a few tries while the plate is held in the box
+  // Read on its own (no tap). Safeguards: wait for the camera to settle,
+  // accept a plate only after reading the same plate twice in a row (a
+  // partial read like 9JRI20 never wins over 9JRI205), then show it with
+  // the picture for a quick check before looking it up.
   const [autoRead, setAutoRead] = useState(autoReadOn);
+  const [pending, setPending] = useState(null); // { plate, state, img, auto }
+  const [countdown, setCountdown] = useState(0);
   const triesRef = useRef(0);
-  const MAX_TRIES = 6;
+  const lastRef = useRef(null);
+  const MAX_TRIES = 14;
+  const MIN_LEN = 5;
   useEffect(() => {
-    if (!ready || mode !== 'scan' || !autoRead) return undefined;
-    triesRef.current = 0;
+    if (!ready || mode !== 'scan' || !autoRead || pending) return undefined;
+    triesRef.current = 0; lastRef.current = null;
     let alive = true;
     const loop = async () => {
-      if (!alive || doneRef.current || triesRef.current >= MAX_TRIES) return;
-      if (!busyRef.current) { triesRef.current += 1; await read(true); }
-      if (alive && !doneRef.current && triesRef.current < MAX_TRIES) setTimeout(loop, 900);
+      if (!alive || doneRef.current || triesRef.current >= MAX_TRIES) { if (alive && triesRef.current >= MAX_TRIES) setMiss(true); return; }
+      if (!busyRef.current) {
+        triesRef.current += 1;
+        const r = await readOnce();
+        if (!alive) return;
+        if (r && r.plate.length >= MIN_LEN) {
+          const last = lastRef.current;
+          if (last && last.plate === r.plate) { confirmPlate(r, true); return; }
+          // Keep the longer read when one is part of the other
+          if (last && last.plate.includes(r.plate)) { /* partial read: keep last */ }
+          else lastRef.current = r;
+        }
+      }
+      if (alive && !doneRef.current) setTimeout(loop, svc ? 1200 : 700);
     };
-    const t = setTimeout(loop, 800); // give the camera a moment to focus
+    const t = setTimeout(loop, 1500); // time to aim and focus
     return () => { alive = false; clearTimeout(t); };
-  }, [ready, mode, autoRead]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, mode, autoRead, pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The check screen: continues by itself after 3s when it came from auto-read
+  useEffect(() => {
+    if (!pending?.auto) return undefined;
+    setCountdown(3);
+    const t = setInterval(() => setCountdown((c) => {
+      if (c <= 1) { clearInterval(t); usePending(); return 0; }
+      return c - 1;
+    }), 1000);
+    return () => clearInterval(t);
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function snapshot() {
+    try { const v = videoRef.current; const c = cropFrame(v); return c.toDataURL('image/jpeg', 0.7); } catch { return null; }
+  }
+  function confirmPlate(r, auto) { setPending({ ...r, img: r.img || snapshot(), auto }); }
+  function usePending() {
+    setPending((p) => {
+      if (p && !doneRef.current) { doneRef.current = true; onRead(p.plate, p.state || null); }
+      return p;
+    });
+  }
+  function rescan() { doneRef.current = false; lastRef.current = null; triesRef.current = 0; setMiss(false); setPending(null); }
+  function editPending() { const p = pending; setPending(null); doneRef.current = false; setTyped(p?.plate || ''); if (p?.state) setSt(p.state); setMode('type'); }
 
   useEffect(() => {
     let stop = false;
@@ -186,38 +228,47 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
     return () => { stop = true; };
   }, []);
 
-  async function read(quiet = false) {
+  // One read of the frame in the box: { plate, state } or null
+  async function readOnce() {
     const v = videoRef.current;
-    if (!v?.videoWidth || doneRef.current) return;
-    setBusy(true); setMiss(false); busyRef.current = true;
-    const found = (...a) => { doneRef.current = true; onRead(...a); };
-    if (!quiet) triesRef.current = 0;
+    if (!v?.videoWidth || busyRef.current) return null;
+    setBusy(true); busyRef.current = true;
     try {
-      // Plate Recognizer first, when it's set up; the iPad's own reader otherwise
+      // Plate Recognizer first, when it's set up; the device's own reader otherwise
       try {
-        const r = await fetch('/api/plate-read', {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin || '' },
-          body: JSON.stringify({ image: frameJpeg(v), state }),
-        }).then((x) => x.json());
-        if (r.enabled && r.plate) { found(r.plate, r.state || null); return; }
-        if (r.enabled && !r.error) { if (!quiet || triesRef.current >= MAX_TRIES) setMiss(true); return; }
+        if (svc) {
+          const r = await fetch('/api/plate-read', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin || '' },
+            body: JSON.stringify({ image: frameJpeg(v), state }),
+          }).then((x) => x.json());
+          if (r.enabled && r.plate) return { plate: r.plate, state: r.state || null };
+          if (r.enabled && !r.error) return null;
+        }
       } catch {}
       const canvas = cropFrame(v);
       const w = await getWorker();
       let { data } = await w.recognize(canvas);
       let plate = pickPlate(data);
       if (!plate) {
-        // Second try in "sparse text" mode, then put the setting back
         await w.setParameters({ tessedit_pageseg_mode: '11' });
         ({ data } = await w.recognize(canvas));
         plate = pickPlate(data);
         await w.setParameters({ tessedit_pageseg_mode: '6' });
       }
-      if (plate) found(plate);
-      else if (!quiet || triesRef.current >= MAX_TRIES) setMiss(true);
+      return plate ? { plate, state: null, img: canvas.toDataURL('image/jpeg', 0.7) } : null;
     } catch {
       setErr('Couldn\'t read the plate. Type it instead.');
+      return null;
     } finally { setBusy(false); busyRef.current = false; }
+  }
+
+  // Tap: one read now, then the same check screen
+  async function read() {
+    if (doneRef.current || pending) return;
+    setMiss(false);
+    const r = await readOnce();
+    if (r) confirmPlate(r, false);
+    else setMiss(true);
   }
 
   return (
@@ -230,7 +281,7 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
           <button type="button" role="tab" aria-selected={mode === 'type'} className={mode === 'type' ? 'on' : ''} onClick={() => setMode('type')}>⌨️ Type</button>
         </div>
         <div style={{ display: mode === 'scan' ? 'block' : 'none' }}>
-          <p className="lbl">Fill the green box with the plate, then tap Read plate.</p>
+          <p className="lbl">{autoRead ? 'Fill the green box with the whole plate and hold steady.' : 'Fill the green box with the plate, then tap Read plate.'}</p>
           {/* The view takes the camera's own shape, so the green box sits over
               exactly the part of the picture that gets read */}
           <div className="scan-view" style={aspect ? { aspectRatio: String(aspect), width: `min(100%, calc(var(--scan-h) * ${aspect}))` } : undefined}>
@@ -240,8 +291,22 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
           {err && <div className="err">{err}</div>}
           {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, or tap Type.</div>}
           <button type="button" className="go" style={{ width: '100%', marginTop: 10, minHeight: 60, fontSize: 20 }} disabled={!ready || busy || Boolean(err)} onClick={read}>
-            {busy ? 'Reading…' : err ? 'Camera unavailable' : ready ? (autoRead && triesRef.current < MAX_TRIES && !miss ? 'Reading automatically… (tap to read now)' : 'Read plate') : 'Opening camera…'}
+            {busy && !autoRead ? 'Reading…' : err ? 'Camera unavailable' : ready ? (autoRead && !miss ? 'Hold the plate in the box… (tap to read now)' : 'Read plate') : 'Opening camera…'}
           </button>
+          {pending && (
+            <div className="scan-confirm" role="alertdialog" aria-label="Check the plate">
+              {pending.img && <img src={pending.img} alt="What the camera read" />}
+              <div className="cond scan-confirm-plate">{pending.plate}{pending.state ? ` · ${pending.state}` : ''}</div>
+              <p className="lbl">Is this the plate on the car?</p>
+              <button type="button" className="go" style={{ width: '100%', minHeight: 60, fontSize: 20 }} onClick={usePending}>
+                ✓ Use {pending.plate}{pending.auto && countdown ? ` (${countdown})` : ''}
+              </button>
+              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <button type="button" className="ghost" style={{ flex: 1, minHeight: 52 }} onClick={rescan}>↻ Rescan</button>
+                <button type="button" className="ghost" style={{ flex: 1, minHeight: 52 }} onClick={editPending}>✎ Fix it</button>
+              </div>
+            </div>
+          )}
         </div>
         {mode === 'type' && (
           <form className="type-pane" onSubmit={submitTyped}>
