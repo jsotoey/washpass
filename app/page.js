@@ -954,7 +954,7 @@ export default function Greeter() {
                         <div className="acts">
                           <button className="go" type="button" disabled={!pl}
                             onClick={() => (cfg.joinAt === 'phone' ? showQR(pl.id) : startTicket({ joinPlan: pl.name, packageName: cov?.name || pkg }))}>
-                            {cfg.joinAt === 'phone' ? 'Sign up' : 'Send to counter to join'} · {pl ? `${money(pl.amount)}/mo` : ''}
+                            {pl ? `${cfg.joinAt === 'phone' ? 'Sign up' : 'Send to counter to join'} · ${money(pl.amount)}/mo` : 'Pick a plan first'}
                           </button>
                         </div>
                         <p className="lbl" style={{ marginTop: 8, textAlign: 'center' }}>

@@ -1,6 +1,6 @@
 import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
 import { logActivity } from '../../../lib/activity';
-import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, lookup, signupOrder } from '../../../lib/clover';
+import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, ticketExtras, dropSignupOrder, lookup, signupOrder } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
 import { plateKey } from '../../../lib/plates';
 import { sset } from '../../../lib/store';
@@ -35,17 +35,18 @@ export async function POST(req) {
     // Sign-up order for an in-store first-month card sale on the device
     // Sign-up didn't go through (nothing charged): remove its empty Clover order
     if (b.action === 'dropOrder') {
-      if (b.orderId) await deleteTicket(String(b.orderId)).catch(() => {});
-      return ok({ dropped: true });
+      const dropped = b.orderId ? await dropSignupOrder(String(b.orderId)).catch(() => false) : false;
+      return ok({ dropped });
     }
     // Joined on their phone while a wash ticket waits: swap it for a $0 member wash
     if (b.action === 'memberSwap') {
       const plate = plateKey(b.plate);
       const info = await lookup(plate);
       if (info.status !== 'member') return ok({ error: 'Not a member yet.' });
+      const extras = b.orderId ? await ticketExtras(String(b.orderId)) : {};
       if (b.orderId) await deleteTicket(String(b.orderId)).catch(() => {});
-      const tk = await joinTicket(plate, info.membership?.planName);
-      return ok({ memberTicket: tk ? { orderId: tk.orderId } : null });
+      const tk = await joinTicket(plate, info.membership?.planName, extras);
+      return ok({ memberTicket: tk ? { orderId: tk.orderId } : null, warn: tk ? null : 'Member wash ticket wasn\'t created. Start one at the greeter.' });
     }
     if (b.action === 'signupOrder') {
       const plate = plateKey(b.plate);
@@ -71,9 +72,11 @@ export async function POST(req) {
       // so swap the unpaid regular ticket for a member ticket ($0)
       if (b.replaceOrderId) {
         try {
+          const extras = await ticketExtras(b.replaceOrderId);
           await deleteTicket(b.replaceOrderId);
-          const tk = await joinTicket(plate, r.plan);
+          const tk = await joinTicket(plate, r.plan, extras);
           r.memberTicket = tk ? { orderId: tk.orderId, due: tk.due } : null;
+          if (!tk) r.replaceError = 'Member wash ticket wasn\'t created. Start one at the greeter.';
         } catch (e) { r.replaceError = e.message; }
       }
       await logActivity(whoIs(req), 'membership.join', { plate, plan: r.plan, amount: r.amount });

@@ -111,6 +111,7 @@ export default function Counter() {
   const open = useCallback(async ({ plate, orderId }) => {
     try { if (onCloverDevice()) document.activeElement?.blur?.(); } catch {}
     setErr(''); setResults(null); setJoin(null); setNote(null); setConfirmCancel(false);
+    if (selRef.current?.plate !== plate) setSkipJoin(false);
     setSel({ plate, orderId }); setInfo(null); setTicket(null); setBusy('open');
     try {
       let oid = orderId;
@@ -287,17 +288,19 @@ export default function Counter() {
     try {
       const { url } = await api('/api/join', { method: 'PUT', body: JSON.stringify({ plate: sel.plate, planId: join.planId }) });
       const qr = await QRCode.toDataURL(url, { width: 420, margin: 1, color: { dark: '#0c2236', light: '#ffffff' } });
-      setJoin((j) => ({ ...j, step: 'qr', qr }));
+      const qrId = Date.now();
+      setJoin((j) => ({ ...j, step: 'qr', qr, qrId }));
       const plate = sel.plate; const orderId = ticket && !ticket.paid ? ticket.id : null;
       for (let i = 0; i < 120; i++) {
         await new Promise((r) => setTimeout(r, 5000));
-        if (!joinRef.current || joinRef.current.step !== 'qr') return;
+        if (joinRef.current?.qrId !== qrId || joinRef.current.step !== 'qr' || selRef.current?.plate !== plate) return;
         const d = await api(`/api/lookup?plate=${encodeURIComponent(plate)}`).catch(() => null);
         if (d?.status === 'member') {
-          const r = orderId ? await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'memberSwap', plate, orderId }) }).catch(() => null) : null;
+          const r = orderId ? await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'memberSwap', plate, orderId }) }).catch((e) => ({ warn: e.message })) : null;
           say(`${showPlate(plate)} is now a member`);
-          setJoin({ step: 'done', plan: d.membership?.planName, amount: d.membership?.amount, nextCharge: d.membership?.nextCharge, card: null, signed: false, warn: null });
+          const done = { step: 'done', plan: d.membership?.planName, amount: d.membership?.amount, nextCharge: d.membership?.nextCharge, card: null, signed: false, warn: r?.warn || null };
           await open({ plate, orderId: r?.memberTicket?.orderId || null });
+          setJoin(done);
           loadQueue();
           return;
         }
@@ -335,7 +338,9 @@ export default function Counter() {
 
   const reprint = () => {
     if (!ticket) return;
-    const slip = { orderId: ticket.id, plate: ticket.plate, pkg: ticket.lines.map((l) => l.name).join(', '), due: ticket.total ?? ticket.beforeTax, tag: ticket.tag, time: ticket.created, care: info?.careNote || null, note: '' };
+    const jp = (info?.plans || []).find((x) => x.name === ticket.joinPlan);
+    const slip = { orderId: ticket.id, plate: ticket.plate, pkg: ticket.lines.filter((l) => !l.refunded).map((l) => l.name).join(' · '), due: ticket.total ?? ticket.beforeTax, tag: ticket.tag, time: ticket.created, care: info?.careNote || null, note: '',
+      paid: Boolean(ticket.paid), join: ticket.paid ? null : ticket.joinPlan || null, joinPrice: jp ? money(jp.amount) : null };
     { const why = printSlipWhy(slipForDevice(slip, 'Car Wash')); say(why ? `Couldn't print: ${why}` : 'Slip sent to printer'); }
   };
 
@@ -374,7 +379,7 @@ export default function Counter() {
   const freeReady = status !== 'member' && (info?.punches || 0) >= L;
   const due = ticket ? (ticket.total ?? ticket.beforeTax) : null;
   // Greeter sent this car to join: the membership is the sale, not the wash
-  const joining = Boolean(ticket?.joinPlan && !ticket.paid && info && info.status !== 'member');
+  const joining = Boolean(ticket?.joinPlan && !ticket.paid && info && (info.status === 'new' || info.status === 'regular'));
 
   return (
     <div className="ct">
@@ -495,9 +500,9 @@ export default function Counter() {
               {/* Things to say or know, in order of importance */}
               {info && (
                 <div className="ct-mention">
-                  {ticket?.joinPlan && status !== 'member' && <p className="good"><b>Joining {ticket.joinPlan}.</b> Tap Start membership and have them dip their card. Today&apos;s wash is included.</p>}
+                  {joining && !skipJoin && <p className="good"><b>Joining {ticket.joinPlan}.</b> Tap Start membership and have them dip their card. Today&apos;s wash is included.</p>}
                   {status === 'payfail' && <p className="bad"><b>Monthly charge was declined.</b> Ask for a new card, then tap Update card. Their membership turns back on.</p>}
-                  {info.memberWashUsed && <p className="bad"><b>Already used today's member wash</b> ({info.memberWashesToday}/{info.dailyLimit}). This one is at the regular price.</p>}
+                  {info.memberWashUsed && ticket?.tag !== 'MEMBER' && <p className="bad"><b>Already used today's member wash</b> ({info.memberWashesToday}/{info.dailyLimit}). This one is at the regular price.</p>}
                   {freeReady && <p className="good"><b>Free wash earned!</b> {info.punches} of {L} washes. Tell them it's on the house.</p>}
                   {info.careNote && <p className="note"><b>Note:</b> {info.careNote}</p>}
                   {status !== 'member' && status !== 'payfail' && info.history?.pitch && (
@@ -515,7 +520,15 @@ export default function Counter() {
                   <div className="ct-ticket">
                     <div className="ct-ticket-h"><span>Today · joining</span><span className="ct-paidtag">Not paid</span></div>
                     <div className="ct-line"><span>{ticket.joinPlan} · first month</span><span>{jp ? money(jp.amount) : ''}</span></div>
-                    <div className="ct-line disc"><span>{(ticket.lines || []).map((l) => l.name).join(', ') || 'Wash'} · included</span><span>$0.00</span></div>
+                    <div className="ct-line disc"><span>{(ticket.lines || []).filter((l) => !/mat/i.test(l.name))[0]?.name || 'Wash'} · included</span><span>$0.00</span></div>
+                    {(() => {
+                      const mats = (ticket.lines || []).filter((l) => /mat/i.test(l.name));
+                      const wash = (ticket.lines || []).filter((l) => !/mat/i.test(l.name))[0];
+                      const pk = wash && (info.packages || []).find((p) => wash.name.startsWith(p.name));
+                      const sizeUp = wash && pk ? Math.max(0, wash.price - pk.price) : 0;
+                      const extra = mats.reduce((t, l) => t + l.price * l.qty, 0) + sizeUp;
+                      return extra > 0 ? <div className="ct-line"><span>Size / floor mats (stay on the member ticket)</span><span>{money(extra)}</span></div> : null;
+                    })()}
                     <div className="ct-line total"><span>Charge today</span><span>{jp ? money(jp.amount) : ''}</span></div>
                   </div>
                 );
