@@ -33,6 +33,20 @@ export async function POST(req) {
     // From the WashPass app on a Clover device: the card was already saved on
     // the device itself, so only the token arrives here
     // Sign-up order for an in-store first-month card sale on the device
+    // Sign-up didn't go through (nothing charged): remove its empty Clover order
+    if (b.action === 'dropOrder') {
+      if (b.orderId) await deleteTicket(String(b.orderId)).catch(() => {});
+      return ok({ dropped: true });
+    }
+    // Joined on their phone while a wash ticket waits: swap it for a $0 member wash
+    if (b.action === 'memberSwap') {
+      const plate = plateKey(b.plate);
+      const info = await lookup(plate);
+      if (info.status !== 'member') return ok({ error: 'Not a member yet.' });
+      if (b.orderId) await deleteTicket(String(b.orderId)).catch(() => {});
+      const tk = await joinTicket(plate, info.membership?.planName);
+      return ok({ memberTicket: tk ? { orderId: tk.orderId } : null });
+    }
     if (b.action === 'signupOrder') {
       const plate = plateKey(b.plate);
       if (!plate || !b.planId) return ok({ error: 'Missing plate or plan.' });

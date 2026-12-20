@@ -10,6 +10,7 @@ import {
 import { useOffline, OfflineBar, localLookup } from '../../lib/offline';
 import AboutLine from '../AboutLine';
 import SignaturePad from '../SignaturePad';
+import QRCode from 'qrcode';
 import DayPicker, { dayLabel } from '../DayPicker';
 import useDeviceSignIn from '../useDeviceSignIn';
 import './counter.css';
@@ -43,6 +44,7 @@ export default function Counter() {
   const [toast, setToast] = useState('');
   const [join, setJoin] = useState(null); // { planId, name, phone, email, step }
   const [skipJoin, setSkipJoin] = useState(false);
+  const joinRef = useRef(null);
   // On the Clover device the on-screen keyboard only opens when the field is tapped (scans don't need it)
   const [kb, setKb] = useState(false);
   const [note, setNote] = useState(null); // editing care note text
@@ -202,6 +204,7 @@ export default function Counter() {
     else setErr(r?.error || 'Payment did not go through.');
   };
 
+  joinRef.current = join;
   const contactOk = (j) => /\S+@\S+\.\S+/.test(j?.email || '') || String(j?.phone || '').replace(/\D/g, '').length >= 10;
   const termsFor = (p) => {
     const day = new Date().getDate();
@@ -232,7 +235,12 @@ export default function Counter() {
       const sale = await joinChargeOnDevice(so.orderId, so.amount, `join-${sel.plate}`.slice(0, 32));
       if (!sale?.ok || !sale.token) {
         if (sale?.ok && sale.paymentId) { paidInStore = { orderId: so.orderId, paymentId: sale.paymentId }; setJoin((j) => ({ ...j, step: 'dip2fail', paidInStore })); setErr('First month is paid, but Clover did not return the saved card. Tap Try again to save it (no second charge).'); return; }
-        setJoin((j) => ({ ...j, step: 'sign' })); setErr(sale?.error || 'Card not charged. Try again.'); return;
+        // Nothing charged: remove the empty sign-up order
+        api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'dropOrder', orderId: so.orderId }) }).catch(() => {});
+        const noVault = /not enabled|vault/i.test(sale?.error || '');
+        setJoin((j) => ({ ...j, step: 'sign', noVault }));
+        setErr(noVault ? 'This Clover account can\'t save cards at the counter yet. Nothing was charged. Use "Sign up on their phone" below.' : (sale?.error || 'Card not charged. Try again.'));
+        return;
       }
       paidInStore = { orderId: so.orderId, paymentId: sale.paymentId };
       token = sale.token; last4 = sale.last4 || '';
@@ -270,6 +278,31 @@ export default function Counter() {
       setJoin(done);
       loadQueue();
     } catch (e) { setJoin((j) => ({ ...j, step: paidInStore ? 'dip2fail' : 'sign', paidInStore })); setErr(paidInStore ? `First month is paid, but the membership didn't start: ${e.message}. Don't charge again; tap Start membership to retry.` : e.message); }
+  };
+
+  // Customer signs up on their own phone (Clover's secure card page): QR code,
+  // then wait for the membership and swap today's wash ticket for a member wash
+  const phoneJoin = async () => {
+    setErr('');
+    try {
+      const { url } = await api('/api/join', { method: 'PUT', body: JSON.stringify({ plate: sel.plate, planId: join.planId }) });
+      const qr = await QRCode.toDataURL(url, { width: 420, margin: 1, color: { dark: '#0c2236', light: '#ffffff' } });
+      setJoin((j) => ({ ...j, step: 'qr', qr }));
+      const plate = sel.plate; const orderId = ticket && !ticket.paid ? ticket.id : null;
+      for (let i = 0; i < 120; i++) {
+        await new Promise((r) => setTimeout(r, 5000));
+        if (!joinRef.current || joinRef.current.step !== 'qr') return;
+        const d = await api(`/api/lookup?plate=${encodeURIComponent(plate)}`).catch(() => null);
+        if (d?.status === 'member') {
+          const r = orderId ? await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'memberSwap', plate, orderId }) }).catch(() => null) : null;
+          say(`${showPlate(plate)} is now a member`);
+          setJoin({ step: 'done', plan: d.membership?.planName, amount: d.membership?.amount, nextCharge: d.membership?.nextCharge, card: null, signed: false, warn: null });
+          await open({ plate, orderId: r?.memberTicket?.orderId || null });
+          loadQueue();
+          return;
+        }
+      }
+    } catch (e) { setErr(e.message); }
   };
 
   const updateCard = async () => {
@@ -559,7 +592,17 @@ export default function Counter() {
                       </>
                     );
                   })()}
+                  {join.step === 'qr' && join.qr && (
+                    <div style={{ textAlign: 'center', margin: '8px 0' }}>
+                      <img src={join.qr} alt="Sign-up QR code" style={{ width: 240, maxWidth: '80%' }} />
+                      <p className="ct-sub">Customer scans with their phone camera and enters their card on Clover&apos;s secure page. This updates by itself when they finish.</p>
+                      <button type="button" className="ct-ghost dark" onClick={() => setJoin((j) => ({ ...j, step: 'sign', qr: null }))}>Back</button>
+                    </div>
+                  )}
                   {err && <div className="ct-sub" style={{ color: 'var(--bad, #c0392b)', fontWeight: 600, margin: '8px 0' }}>{err}</div>}
+                  {join.planId && ['pick', 'sign'].includes(join.step) && (
+                    <button type="button" className={join.noVault ? 'ct-pay' : 'ct-ghost dark'} style={{ width: '100%', margin: '6px 0' }} onClick={phoneJoin}>Sign up on their phone (QR code)</button>
+                  )}
                   <div className="ct-row2">
                     <button type="button" className="ct-ghost dark" onClick={() => (join.step === 'sign' ? setJoin((j) => ({ ...j, step: 'pick', signature: null })) : setJoin(null))} disabled={!['pick', 'sign'].includes(join.step)}>Back</button>
                     {join.step === 'pick' ? (
