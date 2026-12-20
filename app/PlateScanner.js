@@ -123,6 +123,8 @@ if (typeof document !== 'undefined') {
 }
 
 const AUTO_KEY = 'wp-autoscan';
+const AUTO_READ_KEY = 'wp-autoread';
+export function autoReadOn() { try { return localStorage.getItem(AUTO_READ_KEY) !== '0'; } catch { return true; } }
 export function autoScanOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch { return false; } }
 
 export default function PlateScanner({ onRead, onClose, onFind, state, pin, startMode = 'scan' }) {
@@ -146,6 +148,22 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [miss, setMiss] = useState(false);
+  // Read on its own (no tap): a few tries while the plate is held in the box
+  const [autoRead, setAutoRead] = useState(autoReadOn);
+  const triesRef = useRef(0);
+  const MAX_TRIES = 6;
+  useEffect(() => {
+    if (!ready || mode !== 'scan' || !autoRead) return undefined;
+    triesRef.current = 0;
+    let alive = true;
+    const loop = async () => {
+      if (!alive || doneRef.current || triesRef.current >= MAX_TRIES) return;
+      if (!busyRef.current) { triesRef.current += 1; await read(true); }
+      if (alive && !doneRef.current && triesRef.current < MAX_TRIES) setTimeout(loop, 900);
+    };
+    const t = setTimeout(loop, 800); // give the camera a moment to focus
+    return () => { alive = false; clearTimeout(t); };
+  }, [ready, mode, autoRead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let stop = false;
@@ -168,10 +186,12 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
     return () => { stop = true; };
   }, []);
 
-  async function read() {
+  async function read(quiet = false) {
     const v = videoRef.current;
-    if (!v?.videoWidth) return;
+    if (!v?.videoWidth || doneRef.current) return;
     setBusy(true); setMiss(false); busyRef.current = true;
+    const found = (...a) => { doneRef.current = true; onRead(...a); };
+    if (!quiet) triesRef.current = 0;
     try {
       // Plate Recognizer first, when it's set up; the iPad's own reader otherwise
       try {
@@ -179,8 +199,8 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-staff-pin': pin || '' },
           body: JSON.stringify({ image: frameJpeg(v), state }),
         }).then((x) => x.json());
-        if (r.enabled && r.plate) { onRead(r.plate, r.state || null); return; }
-        if (r.enabled && !r.error) { setMiss(true); return; }
+        if (r.enabled && r.plate) { found(r.plate, r.state || null); return; }
+        if (r.enabled && !r.error) { if (!quiet || triesRef.current >= MAX_TRIES) setMiss(true); return; }
       } catch {}
       const canvas = cropFrame(v);
       const w = await getWorker();
@@ -193,8 +213,8 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
         plate = pickPlate(data);
         await w.setParameters({ tessedit_pageseg_mode: '6' });
       }
-      if (plate) onRead(plate);
-      else setMiss(true);
+      if (plate) found(plate);
+      else if (!quiet || triesRef.current >= MAX_TRIES) setMiss(true);
     } catch {
       setErr('Couldn\'t read the plate. Type it instead.');
     } finally { setBusy(false); busyRef.current = false; }
@@ -220,7 +240,7 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
           {err && <div className="err">{err}</div>}
           {miss && !err && <div className="err">Couldn&apos;t make out the plate. Move closer, avoid glare, or tap Type.</div>}
           <button type="button" className="go" style={{ width: '100%', marginTop: 10, minHeight: 60, fontSize: 20 }} disabled={!ready || busy || Boolean(err)} onClick={read}>
-            {busy ? 'Reading…' : err ? 'Camera unavailable' : ready ? 'Read plate' : 'Opening camera…'}
+            {busy ? 'Reading…' : err ? 'Camera unavailable' : ready ? (autoRead && triesRef.current < MAX_TRIES && !miss ? 'Reading automatically… (tap to read now)' : 'Read plate') : 'Opening camera…'}
           </button>
         </div>
         {mode === 'type' && (
@@ -248,6 +268,10 @@ export default function PlateScanner({ onRead, onClose, onFind, state, pin, star
         {mode === 'scan' && <label className="scan-auto">
           <input type="checkbox" checked={auto} onChange={(e) => { setAuto(e.target.checked); try { localStorage.setItem(AUTO_KEY, e.target.checked ? '1' : '0'); } catch {} }} />
           Open the camera automatically on this device
+        </label>}
+        {mode === 'scan' && <label className="scan-auto">
+          <input type="checkbox" checked={autoRead} onChange={(e) => { setAutoRead(e.target.checked); try { localStorage.setItem(AUTO_READ_KEY, e.target.checked ? '1' : '0'); } catch {} }} />
+          Read the plate automatically (no tap)
         </label>}
       </div>
     </div>
