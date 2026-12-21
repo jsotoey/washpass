@@ -20,13 +20,17 @@ export default function AboutLine() {
   const [sl, setSl] = useState('');
   useEffect(() => { const m = navigator.userAgent.match(/WashPassClover\/([\w.]+)/); setApp(m ? m[1] : null); try { setLp(localStorage.getItem('wp_lastprint') || ''); } catch {} try { setSl(window.CloverBridge?.sideLog?.() || ''); } catch {} }, []);
   return (
-    <div className="about-line" style={{ fontSize: 12, opacity: 0.7, padding: '8px 12px 4px', lineHeight: 1.4, borderTop: '1px solid rgba(127,127,127,.25)', marginTop: 4 }}>
-      {app ? <>Clover app <b>{app}</b><br /></> : null}
+    <div className="about-line" style={{ fontSize: 13.5, color: '#0c2236', background: '#eef2f6', borderRadius: 10, padding: '10px 12px', lineHeight: 1.5, margin: '8px 8px 4px', opacity: 1 }}>
+      {app ? <>Clover app <b>{app}</b><br /></> : <>Clover app: <b>not on a Clover device</b><br /></>}
       Web build {process.env.NEXT_PUBLIC_BUILD} · {process.env.NEXT_PUBLIC_BUILT}
       {lp ? <><br />Last slip: {lp}</> : null}
-      <br />Slip printer: {pr ? (pr.online ? <b>online</b> : `offline (last check-in ${ago(pr.lastSeen)})`) : '…'}{svc ? ` · background: ${svc}` : ''}
-      {' '}<button type="button" onClick={test} style={{ font: 'inherit', textDecoration: 'underline', background: 'none', border: 0, padding: 0, color: 'inherit', cursor: 'pointer' }}>Test print</button>
-      {pr?.msg ? <><br />{pr.msg}</> : null}
+      <div style={{ marginTop: 6 }}>Slip printer: {pr ? (pr.online
+        ? <b style={{ color: '#fff', background: '#15803d', borderRadius: 6, padding: '1px 8px' }}>ONLINE</b>
+        : <b style={{ color: '#fff', background: '#b91c1c', borderRadius: 6, padding: '1px 8px' }}>OFFLINE</b>) : '…'}
+        {pr && !pr.online ? <span> · last check-in {ago(pr.lastSeen)}</span> : null}</div>
+      {svc ? <div>Background printing: <b style={{ color: /^on/.test(svc) ? '#15803d' : '#b91c1c' }}>{svc}</b></div> : null}
+      <button type="button" onClick={test} style={{ marginTop: 8, width: '100%', font: 'inherit', fontWeight: 700, background: '#0c2236', color: '#fff', border: 0, borderRadius: 8, padding: '10px 12px', cursor: 'pointer' }}>🖨 Test print</button>
+      {pr?.msg ? <div style={{ marginTop: 6, fontWeight: 600 }}>{pr.msg}</div> : null}
       {sl ? <><br />Side button:<pre style={{ whiteSpace: 'pre-wrap', margin: '2px 0 0', font: 'inherit' }}>{sl}</pre></> : null}
     </div>
   );
