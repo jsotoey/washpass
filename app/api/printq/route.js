@@ -15,8 +15,9 @@ export async function GET(req) {
     if (!storeOn()) return ok({ jobs: [], station: false });
     const name = new URL(req.url).searchParams.get('name') || 'Clover device';
     await sset('printStation', { name }, 60);
+    await sset('printStationSeen', { name }, 86400);
     const jobs = await sqtake('printq', 10);
-    return ok({ jobs });
+    return ok({ jobs: jobs.filter((j) => Date.now() - (j.at || 0) < 15 * 60000) });
   } catch (e) { return fail(e); }
 }
 

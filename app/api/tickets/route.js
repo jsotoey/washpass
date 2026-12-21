@@ -1,4 +1,4 @@
-import { stationOnline } from '../../../lib/printStation';
+import { stationOnline, stationSeenToday } from '../../../lib/printStation';
 import * as clover from '../../../lib/clover';
 import { plateKey, splitKey } from '../../../lib/plates';
 import * as demo from '../../../lib/demo';
@@ -33,7 +33,7 @@ export async function POST(req) {
     // Started on a phone or tablet while a Clover device has WashPass open:
     // that device prints the WashPass slip (with barcode), so skip Clover's plain print
     let printVia = null;
-    if (!args.localPrint && (await stationOnline())) { args.localPrint = true; printVia = 'station'; }
+    if (!args.localPrint && ((await stationOnline()) || (await stationSeenToday()))) { args.localPrint = true; printVia = 'station'; }
     const tk = await clover.createTicket(args);
     if (printVia) tk.printVia = printVia;
     // Printing marks items "fired" and the Clover device then won't delete the

@@ -13,8 +13,8 @@ export default function usePrintStation(api, biz) {
     const B = window.CloverBridge;
     if (B && typeof B.setPrintKey === 'function') {
       api('/api/printq/key').then((d) => { if (d?.key) B.setPrintKey(d.key, window.location.origin); }).catch(() => {});
-      return undefined;
     }
+    // While this screen is open it prints too (backup for the background printer)
     let stop = false, busy = false;
     const tick = async () => {
       if (stop || busy) return;
