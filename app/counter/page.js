@@ -193,11 +193,18 @@ export default function Counter() {
     setBusy('pay'); setErr('');
     let r;
     if (how === 'register' && canOpenRegister()) {
-      await payInRegister(ticket.id);
-      // Back from Register: check whether the ticket got paid
-      const plateNow = sel?.plate;
-      await open({ plate: plateNow, orderId: ticket.id });
+      const id = ticket.id, plateNow = sel?.plate;
+      await payInRegister(id);
+      // Back from Register: paid → ready for the next car; not paid → show the ticket
+      let paid = false;
+      for (let i = 0; i < 4 && !paid; i++) {
+        const t = await api(`/api/tickets/${id}`).catch(() => null);
+        paid = Boolean(t?.paid);
+        if (!paid && i < 3) await new Promise((r) => setTimeout(r, 1000));
+      }
       setBusy(''); loadQueue();
+      if (paid) { say(`✓ ${showPlate(plateNow)} paid. Ready for the next car.`); clear(); }
+      else await open({ plate: plateNow, orderId: id });
       return;
     }
     r = await payOnDevice(ticket.id, how === 'card' && canPayCard() ? due : null);
