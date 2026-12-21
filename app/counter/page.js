@@ -48,6 +48,8 @@ export default function Counter() {
   const joinRef = useRef(null);
   // On the Clover device the on-screen keyboard only opens when the field is tapped (scans don't need it)
   const [kb, setKb] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
+  useEffect(() => { fetch('/api/version', { cache: 'no-store' }).then((r) => r.json()).then((d) => setDemoMode(Boolean(d.demo))).catch(() => {}); }, []);
   const [note, setNote] = useState(null); // editing care note text
   const [confirmCancel, setConfirmCancel] = useState(false);
   const inputRef = useRef(null);
@@ -245,6 +247,33 @@ export default function Counter() {
       const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'unjoin', orderId: ticket.id }) });
       say(`${showPlate(sel.plate)}: back to a regular wash`);
       await open({ plate: sel.plate, orderId: r.orderId });
+      loadQueue();
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+
+  // Test account only: finish the sign-up as if the card was approved
+  const demoJoin = async () => {
+    const plan = (info?.plans || []).find((p) => p.id === join.planId);
+    if (!plan) return;
+    setErr(''); setJoin((j) => ({ ...j, step: 'saving' }));
+    try {
+      const agreement = { terms: termsFor(plan), signature: join.signature };
+      const orderId = ticket && !ticket.paid && ticket.tag !== 'MEMBER' ? ticket.id : null;
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'demoJoin', plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, email: join.email || undefined, orderId, agreement }) });
+      say(`${showPlate(sel.plate)} is now a member (demo)`);
+      const done = { step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: 'demo card', signed: Boolean(r.agreementSaved), warn: r.replaceError || null, welcome: r.welcome, demo: true };
+      await open({ plate: sel.plate, orderId: r.memberTicket?.orderId || null });
+      setJoin(done);
+      loadQueue();
+    } catch (e) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(e.message); }
+  };
+
+  // Test account only: three demo members (member, washed today, card declined)
+  const seedDemo = async () => {
+    setErr(''); setBusy('seed');
+    try {
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'demoSeed' }) });
+      say(`Demo members ready: ${r.seeded.join(', ')}`);
       loadQueue();
     } catch (e) { setErr(e.message); } finally { setBusy(''); }
   };
@@ -514,6 +543,12 @@ export default function Counter() {
             <div className="ct-idle">
               <div className="ct-idle-big">Scan the slip</div>
               <p>Or type the plate, a name or a phone number, or tap a car in the list.</p>
+              {demoMode && (
+                <p style={{ marginTop: 16 }}>
+                  <button type="button" className="ct-ghost dark" onClick={seedDemo} disabled={busy === 'seed'}>🧪 Add demo members (DEMO1, DEMO2, DEMO3)</button>
+                  <br /><small>Test account only. DEMO1 is a member, DEMO2 already washed today, DEMO3's card was declined.</small>
+                </p>
+              )}
             </div>
           )}
 
@@ -663,6 +698,11 @@ export default function Counter() {
                   {join.planId && ['pick', 'sign'].includes(join.step) && (
                     <button type="button" className={join.noVault ? 'ct-pay' : 'ct-ghost dark'} style={{ width: '100%', margin: '6px 0' }} onClick={phoneJoin}>Sign up on their phone (QR code)</button>
                   )}
+                  {info?.demoMode && join.step === 'sign' && (
+                    <button type="button" className="ct-ghost dark" style={{ width: '100%', margin: '6px 0', borderStyle: 'dashed' }} disabled={!join.signature} onClick={demoJoin}>
+                      🧪 Demo sign-up: card approved (test account, no charge)
+                    </button>
+                  )}
                   <div className="ct-row2">
                     <button type="button" className="ct-ghost dark" onClick={() => (join.step === 'sign' ? setJoin((j) => ({ ...j, step: 'pick', signature: null })) : setJoin(null))} disabled={!['pick', 'sign'].includes(join.step)}>Back</button>
                     {join.step === 'pick' ? (
@@ -677,8 +717,15 @@ export default function Counter() {
               )}
               {join && join.step === 'done' && (
                 <div className="ct-done">
-                  <b>Member: {join.plan}</b> · {money(join.amount)} charged{join.card ? ` on ${join.card}` : ''}. Next charge {dayName(join.nextCharge)}.{join.signed ? ' Signed agreement saved.' : ''}
+                  <b>Member: {join.plan}</b> · {money(join.amount)} {join.demo ? 'first month (demo, nothing charged)' : 'charged'}{join.card ? ` on ${join.card}` : ''}. Next charge {dayName(join.nextCharge)}.{join.signed ? ' Signed agreement saved.' : ''}
                   {join.warn && <div className="ct-sub">Check in Clover: {join.warn}</div>}
+                  {join.welcome && (
+                    <div style={{ margin: '10px 0', padding: 12, borderRadius: 10, background: '#fff', border: '1px solid #d6dde5', color: '#0c2236', textAlign: 'left' }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>WELCOME EMAIL{join.demo ? ' (PREVIEW)' : ''} · to {join.welcome.to}</div>
+                      <div style={{ fontWeight: 700, margin: '4px 0' }}>{join.welcome.subject}</div>
+                      <div style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{join.welcome.body}</div>
+                    </div>
+                  )}
                   <button type="button" className="ct-ghost dark" onClick={() => setJoin(null)}>OK</button>
                 </div>
               )}

@@ -1,6 +1,6 @@
 import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
 import { logActivity } from '../../../lib/activity';
-import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, ticketExtras, dropSignupOrder, lookup, signupOrder, prepJoinOrder, finishJoinOrder, unjoinTicket } from '../../../lib/clover';
+import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, ticketExtras, dropSignupOrder, lookup, signupOrder, prepJoinOrder, finishJoinOrder, unjoinTicket, demoJoin, demoOn, welcomeMessage } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
 import { plateKey } from '../../../lib/plates';
 import { sset } from '../../../lib/store';
@@ -58,6 +58,40 @@ export async function POST(req) {
       if (!b.orderId) return ok({ error: 'No ticket.' });
       const tk = await unjoinTicket(String(b.orderId), whoIs(req)?.id || null);
       return ok({ orderId: tk.orderId, due: tk.due });
+    }
+    // Test account only: sign up with no card (shows the full workflow)
+    if (b.action === 'demoJoin') {
+      const plate = plateKey(b.plate);
+      if (!plate || !b.planId) return ok({ error: 'Missing plate or plan.' });
+      const r = await demoJoin({ plate, planId: b.planId, name: b.name, email: b.email, phone: b.phone });
+      if (b.agreement?.signature) {
+        await sset(`agree:${plate}:${Date.now()}`, { plate, plan: r.plan, amount: r.amount, terms: String(b.agreement.terms || '').slice(0, 2000), signature: String(b.agreement.signature).slice(0, 200000), signedAt: new Date().toISOString(), staff: whoIs(req)?.name || null, demo: true }, 30 * 86400).catch(() => {});
+        r.agreementSaved = true;
+      }
+      if (b.orderId) {
+        try {
+          const extras = await ticketExtras(String(b.orderId));
+          await deleteTicket(String(b.orderId));
+          const tk = await joinTicket(plate, r.plan, extras);
+          r.memberTicket = tk ? { orderId: tk.orderId } : null;
+        } catch (e) { r.replaceError = e.message; }
+      }
+      r.welcome = welcomeMessage({ plate, plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, email: b.email, business: process.env.BUSINESS_NAME || 'Hoboken Car Wash' });
+      await logActivity(whoIs(req), 'membership.join', { plate, plan: r.plan, amount: r.amount, demo: true });
+      return ok(r);
+    }
+    // Test account only: three demo members to show the greeter and counter
+    if (b.action === 'demoSeed') {
+      if (!demoOn()) return ok({ error: 'Demo members only on the test account.' });
+      const plans = (await getPlans()).filter((p) => !/test/i.test(p.name));
+      const [p1, p2] = [plans[0], plans[2] || plans[1] || plans[0]];
+      await demoJoin({ plate: 'DEMO1', planId: p1.id, name: 'Demo Member', email: 'demo1@example.com' });
+      await demoJoin({ plate: 'DEMO2', planId: p2.id, name: 'Washed Today', email: 'demo2@example.com' });
+      await demoJoin({ plate: 'DEMO3', planId: p1.id, name: 'Card Declined', email: 'demo3@example.com', status: 'payfail' });
+      // DEMO2 already used today's member wash
+      let washed = false;
+      try { await joinTicket('DEMO2', p2.name, {}); washed = true; } catch {}
+      return ok({ seeded: ['DEMO1', 'DEMO2', 'DEMO3'], washed });
     }
     if (b.action === 'signupOrder') {
       const plate = plateKey(b.plate);
