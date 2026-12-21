@@ -1,6 +1,6 @@
 import { ok, fail, staffOnly, whoIs } from '../../../lib/api';
 import { logActivity } from '../../../lib/activity';
-import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, ticketExtras, dropSignupOrder, lookup, signupOrder } from '../../../lib/clover';
+import { getPlans, offered, join, normPlate, updateCard, deleteTicket, joinTicket, ticketExtras, dropSignupOrder, lookup, signupOrder, prepJoinOrder, finishJoinOrder, unjoinTicket } from '../../../lib/clover';
 import { devices, ping, vaultCard, showMessage, welcome } from '../../../lib/paydisplay';
 import { plateKey } from '../../../lib/plates';
 import { sset } from '../../../lib/store';
@@ -48,6 +48,17 @@ export async function POST(req) {
       const tk = await joinTicket(plate, info.membership?.planName, extras);
       return ok({ memberTicket: tk ? { orderId: tk.orderId } : null, warn: tk ? null : 'Member wash ticket wasn\'t created. Start one at the greeter.' });
     }
+    // The joining car's own ticket holds the first month: ready it for the card charge
+    if (b.action === 'prepJoin') {
+      if (!b.orderId) return ok({ error: 'No ticket.' });
+      return ok(await prepJoinOrder(String(b.orderId)));
+    }
+    // "Didn't join": back to a plain wash ticket
+    if (b.action === 'unjoin') {
+      if (!b.orderId) return ok({ error: 'No ticket.' });
+      const tk = await unjoinTicket(String(b.orderId), whoIs(req)?.id || null);
+      return ok({ orderId: tk.orderId, due: tk.due });
+    }
     if (b.action === 'signupOrder') {
       const plate = plateKey(b.plate);
       if (!plate || !b.planId) return ok({ error: 'Missing plate or plan.' });
@@ -70,6 +81,11 @@ export async function POST(req) {
       }
       // Joining while paying for today's wash: the first month covers today,
       // so swap the unpaid regular ticket for a member ticket ($0)
+      // First month was paid on the joining ticket itself: it's today's member wash now
+      if (b.convertOrderId) {
+        try { await finishJoinOrder(String(b.convertOrderId), r.plan); r.memberTicket = { orderId: String(b.convertOrderId), due: 0 }; }
+        catch (e) { r.replaceError = e.message; }
+      }
       if (b.replaceOrderId) {
         try {
           const extras = await ticketExtras(b.replaceOrderId);

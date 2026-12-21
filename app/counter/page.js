@@ -215,6 +215,26 @@ export default function Counter() {
     return `${p.name}: ${money(p.amount)} today, then ${money(p.amount)} every month around the ${day}${sfx}, charged automatically to this card until I cancel. I can cancel anytime at the counter; cancelling stops future charges and already-paid time isn't refunded.`;
   };
 
+  // The joining ticket already holds this plan's first month: charge that order.
+  // Otherwise ring the first month on its own sign-up order.
+  const ownsPlan = (plan) => Boolean(ticket && !ticket.paid && ticket.joinPlan === plan.name && (ticket.lines || []).some((l) => /- first month/i.test(l.name)));
+  const signupFor = (plan) => (ownsPlan(plan)
+    ? api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'prepJoin', orderId: ticket.id }) })
+    : api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'signupOrder', plate: sel.plate, planId: plan.id }) }));
+
+  // "Didn't join": a joining ticket that holds the first month goes back to a
+  // plain wash ticket (same wash, size and mats); older ones just show Pay
+  const didntJoin = async () => {
+    if (!ticket || !(ticket.lines || []).some((l) => /- first month/i.test(l.name))) { setSkipJoin(true); return; }
+    setErr(''); setBusy('unjoin');
+    try {
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'unjoin', orderId: ticket.id }) });
+      say(`${showPlate(sel.plate)}: back to a regular wash`);
+      await open({ plate: sel.plate, orderId: r.orderId });
+      loadQueue();
+    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+  };
+
   const startJoin = async () => {
     const plan = (info?.plans || []).find((p) => p.id === join?.planId);
     if (!plan) return;
@@ -233,13 +253,13 @@ export default function Counter() {
       // One tap: Clover saves the card, then charges the first month to it
       setJoin((j) => ({ ...j, step: 'dip' }));
       let so;
-      try { so = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'signupOrder', plate: sel.plate, planId: plan.id }) }); }
+      try { so = await signupFor(plan); }
       catch (e) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(e.message); return; }
       const sale = await joinChargeOnDevice(so.orderId, so.amount, `join-${sel.plate}`.slice(0, 32));
       if (!sale?.ok || !sale.token) {
         if (sale?.ok && sale.paymentId) { paidInStore = { orderId: so.orderId, paymentId: sale.paymentId }; setJoin((j) => ({ ...j, step: 'dip2fail', paidInStore })); setErr('First month is paid, but Clover did not return the saved card. Tap Try again to save it (no second charge).'); return; }
         // Nothing charged: remove the empty sign-up order
-        api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'dropOrder', orderId: so.orderId }) }).catch(() => {});
+        if (!ownsPlan(plan)) api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'dropOrder', orderId: so.orderId }) }).catch(() => {});
         const noVault = /not enabled|vault/i.test(sale?.error || '');
         setJoin((j) => ({ ...j, step: 'sign', noVault }));
         setErr(noVault ? 'This Clover account can\'t save cards at the counter yet. Nothing was charged. Use "Sign up on their phone" below.' : (sale?.error || 'Card not charged. Try again.'));
@@ -251,7 +271,7 @@ export default function Counter() {
       // 1. First month as an in-store card sale on its own Clover order
       setJoin((j) => ({ ...j, step: 'dip' }));
       let so;
-      try { so = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'signupOrder', plate: sel.plate, planId: plan.id }) }); }
+      try { so = await signupFor(plan); }
       catch (e) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(e.message); return; }
       const sale = await saleOrderOnDevice(so.orderId, so.amount, `join-${sel.plate}`.slice(0, 32));
       if (!sale?.ok) { setJoin((j) => ({ ...j, step: 'sign' })); setErr(sale?.error || 'Card not charged. Try again.'); return; }
@@ -273,8 +293,9 @@ export default function Counter() {
     }
     setJoin((j) => ({ ...j, step: 'saving' }));
     try {
-      const replace = ticket && !ticket.paid && ticket.id && ticket.tag !== 'MEMBER' ? ticket.id : null;
-      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, email: join.email || undefined, replaceOrderId: replace, paidInStore, agreement }) });
+      const convert = paidInStore && ticket && ticket.id === paidInStore.orderId ? ticket.id : null;
+      const replace = !convert && ticket && !ticket.paid && ticket.id && ticket.tag !== 'MEMBER' ? ticket.id : null;
+      const r = await api('/api/counter', { method: 'POST', body: JSON.stringify({ action: 'joinToken', token, plate: sel.plate, planId: plan.id, name: join.name, phone: join.phone, email: join.email || undefined, replaceOrderId: replace, convertOrderId: convert, paidInStore, agreement }) });
       const done = { step: 'done', plan: r.plan, amount: r.amount, nextCharge: r.nextCharge, card: r.receipt?.card || (last4 ? `card ending ${last4}` : null), signed: Boolean(r.agreementSaved), warn: r.subscriptionError || r.replaceError || null };
       say(`${showPlate(sel.plate)} is now a member`);
       await open({ plate: sel.plate, orderId: r.memberTicket?.orderId || null });
@@ -518,6 +539,14 @@ export default function Counter() {
               {/* Today's ticket */}
               {joining && !skipJoin ? (() => {
                 const jp = (info.plans || []).find((p) => p.name === ticket.joinPlan);
+                // New joining tickets carry the first month on the order itself
+                if ((ticket.lines || []).some((l) => /- first month/i.test(l.name))) return (
+                  <div className="ct-ticket">
+                    <div className="ct-ticket-h"><span>Today · joining</span><span className="ct-paidtag">Not paid</span></div>
+                    {ticket.lines.map((l, i) => <div key={i} className={`ct-line ${l.price === 0 ? 'disc' : ''}`}><span>{l.price === 0 ? `${l.name} · today's wash, included` : l.name}</span><span>{money(l.price * l.qty)}</span></div>)}
+                    <div className="ct-line total"><span>{ticket.total != null ? 'Charge today' : 'Before tax'}</span><span>{money(due)}</span></div>
+                  </div>
+                );
                 return (
                   <div className="ct-ticket">
                     <div className="ct-ticket-h"><span>Today · joining</span><span className="ct-paidtag">Not paid</span></div>
@@ -567,7 +596,7 @@ export default function Counter() {
                       {joining && !skipJoin ? `Start ${ticket.joinPlan}` : 'Start membership'}
                     </button>
                   )}
-                  {joining && !skipJoin && <button type="button" className="linkbtn" style={{ display: 'block', margin: '6px auto' }} onClick={() => setSkipJoin(true)}>Didn&apos;t join? Charge today&apos;s wash instead</button>}
+                  {joining && !skipJoin && <button type="button" className="linkbtn" style={{ display: 'block', margin: '6px auto' }} onClick={didntJoin}>Didn&apos;t join? Charge today&apos;s wash instead</button>}
                   <div className="ct-row2">
                     {(status === 'payfail' || status === 'member') && <button type="button" className="ct-ghost dark" onClick={updateCard} disabled={busy === 'card'}>{busy === 'card' ? 'Dip the new card…' : 'Update card'}</button>}
                     <button type="button" className="ct-ghost dark" onClick={() => setNote(info.careNote || '')}>{info.careNote ? 'Edit note' : 'Add note'}</button>
