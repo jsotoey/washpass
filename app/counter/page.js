@@ -10,6 +10,7 @@ import {
 import { useOffline, OfflineBar, localLookup } from '../../lib/offline';
 import AboutLine from '../AboutLine';
 import DemoMenu from '../DemoMenu';
+import { demoOnHere, DEMO_CUSTOMER } from '../../lib/demoMode';
 import SignaturePad from '../SignaturePad';
 import QRCode from 'qrcode';
 import DayPicker, { dayLabel } from '../DayPicker';
@@ -50,6 +51,8 @@ export default function Counter() {
   // On the Clover device the on-screen keyboard only opens when the field is tapped (scans don't need it)
   const [kb, setKb] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [demoHere, setDemoHereState] = useState(false);
+  useEffect(() => { setDemoHereState(demoOnHere()); }, []);
   useEffect(() => { fetch('/api/version', { cache: 'no-store' }).then((r) => r.json()).then((d) => setDemoMode(Boolean(d.demo))).catch(() => {}); }, []);
   const [note, setNote] = useState(null); // editing care note text
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -464,16 +467,18 @@ export default function Counter() {
       <header className="ct-bar">
         <div className="ct-brand"><i />WashPass <span>Counter</span></div>
         <div className="ct-bar-r">
+          {demoHere && <span className="ct-ghost" style={{ background: '#fff7d6', color: '#7a5b00', fontWeight: 800 }}>🧪 DEMO</span>}
+          <a className="ct-ghost" href={onDev ? '/?device=clover' : '/'} onClick={() => { try { setDeviceRole('greeter'); } catch {} }} style={{ fontWeight: 700 }}>⇄ Greeter</a>
           {!day && <a className="ct-ghost" href="/queue" aria-label="Return keys">🔑 {(queue || []).filter((t) => !t.keys).length}</a>}
           <details className="ct-menu">
             <summary className="ct-ghost" aria-label="Menu">☰</summary>
             <div className="ct-menu-list">
+              <DemoMenu />
               <a href="/queue">🔑 Return keys</a>
               <a href="/?view=reports">📅 Past days and reports</a>
               <a href="/members">Members</a>
               {onDev && <button type="button" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use this device as the greeter</button>}
               {onDev && <button type="button" onClick={() => exitToClover()}>⏏ Exit to Clover home</button>}
-                  <DemoMenu />
                   <AboutLine />
               {!devAuth.device && <button type="button" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>🔒 Lock</button>}
             </div>
@@ -545,12 +550,6 @@ export default function Counter() {
             <div className="ct-idle">
               <div className="ct-idle-big">Scan the slip</div>
               <p>Or type the plate, a name or a phone number, or tap a car in the list.</p>
-              {demoMode && (
-                <p style={{ marginTop: 16 }}>
-                  <button type="button" className="ct-ghost dark" onClick={seedDemo} disabled={busy === 'seed'}>🧪 Add demo members (DEMO1, DEMO2, DEMO3)</button>
-                  <br /><small>Test account only. DEMO1 is a member, DEMO2 already washed today, DEMO3's card was declined.</small>
-                </p>
-              )}
             </div>
           )}
 
@@ -643,7 +642,7 @@ export default function Counter() {
                     </>
                   )}
                   {(status === 'new' || status === 'regular') && (info.plans || []).length > 0 && (
-                    <button type="button" className={joining && !skipJoin ? 'ct-pay' : 'ct-join'} onClick={() => setJoin({ step: 'pick', planId: (ticket?.joinPlan && info.plans.find((p) => p.name === ticket.joinPlan)?.id) || (info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null), name: info.customer?.name || '', phone: info.customer?.phone || '', email: info.customer?.email || '' })}>
+                    <button type="button" className={joining && !skipJoin ? 'ct-pay' : 'ct-join'} onClick={() => setJoin({ step: 'pick', planId: (ticket?.joinPlan && info.plans.find((p) => p.name === ticket.joinPlan)?.id) || (info.history?.pitch ? (info.plans.find((p) => p.name === info.history.pitch.planName)?.id) : null), name: info.customer?.name || (demoHere && demoMode ? DEMO_CUSTOMER.name : ''), phone: info.customer?.phone || (demoHere && demoMode ? DEMO_CUSTOMER.phone : ''), email: info.customer?.email || (demoHere && demoMode ? DEMO_CUSTOMER.email : '') })}>
                       {joining && !skipJoin ? `Start ${ticket.joinPlan}` : 'Start membership'}
                     </button>
                   )}
@@ -700,18 +699,13 @@ export default function Counter() {
                   {join.planId && ['pick', 'sign'].includes(join.step) && (
                     <button type="button" className={join.noVault ? 'ct-pay' : 'ct-ghost dark'} style={{ width: '100%', margin: '6px 0' }} onClick={phoneJoin}>Sign up on their phone (QR code)</button>
                   )}
-                  {info?.demoMode && join.step === 'sign' && (
-                    <button type="button" className="ct-ghost dark" style={{ width: '100%', margin: '6px 0', borderStyle: 'dashed' }} disabled={!join.signature} onClick={demoJoin}>
-                      🧪 Demo sign-up: card approved (test account, no charge)
-                    </button>
-                  )}
                   <div className="ct-row2">
                     <button type="button" className="ct-ghost dark" onClick={() => (join.step === 'sign' ? setJoin((j) => ({ ...j, step: 'pick', signature: null })) : setJoin(null))} disabled={!['pick', 'sign'].includes(join.step)}>Back</button>
                     {join.step === 'pick' ? (
                       <button type="button" className="ct-join" onClick={() => setJoin((j) => ({ ...j, step: 'sign' }))} disabled={!join.planId || !contactOk(join)}>Customer signs</button>
                     ) : (
-                      <button type="button" className="ct-join" onClick={startJoin} disabled={!join.signature || !['sign', 'dip2fail'].includes(join.step)}>
-                        {join.step === 'dip' ? 'Tap, dip or swipe the card…' : join.step === 'dip2' ? 'Tap the card once more to save it…' : join.step === 'saving' ? 'Starting membership…' : join.step === 'dip2fail' ? 'Save card (already paid)' : 'Agreed · Dip card'}
+                      <button type="button" className="ct-join" onClick={demoHere && demoMode && join.step === 'sign' ? demoJoin : startJoin} disabled={!join.signature || !['sign', 'dip2fail'].includes(join.step)}>
+                        {join.step === 'dip' ? 'Tap, dip or swipe the card…' : join.step === 'dip2' ? 'Tap the card once more to save it…' : join.step === 'saving' ? 'Starting membership…' : join.step === 'dip2fail' ? 'Save card (already paid)' : demoHere && demoMode ? 'Agreed · Approve card (demo)' : 'Agreed · Dip card'}
                       </button>
                     )}
                   </div>

@@ -1,6 +1,7 @@
 'use client';
 import AboutLine from './AboutLine';
 import DemoMenu from './DemoMenu';
+import { demoOnHere } from '../lib/demoMode';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import './greeter.css';
@@ -239,6 +240,8 @@ export default function Greeter() {
   useEffect(() => { try { setNextWay(localStorage.getItem('wp-next') || 'scan'); } catch {} }, []);
   const setNextWayStore = (w) => { setNextWay(w); try { localStorage.setItem('wp-next', w); } catch {} };
   const [biz, setBiz] = useState('Car Wash');
+  const [demoHere, setDemoHereState] = useState(false);
+  useEffect(() => { setDemoHereState(demoOnHere()); }, []);
   useEffect(() => { fetch('/api/join').then((r) => r.json()).then((d) => d.business && setBiz(d.business)).catch(() => {}); }, []);
   const inputRef = useRef(null);
   const toastTimer = useRef(null);
@@ -766,12 +769,15 @@ export default function Greeter() {
             )}
             <div className="bar-r">
               {live === false && <span className="tag warn">Demo data</span>}
+              {demoHere && <span className="hbtn" style={{ background: '#fff7d6', color: '#7a5b00', fontWeight: 800 }}>🧪 DEMO</span>}
+              {!reports && <a className="hbtn" href={onDev ? '/counter?device=clover' : '/counter'} onClick={() => { try { setDeviceRole('counter'); } catch {} }} style={{ fontWeight: 700 }}>⇄ Counter</a>}
               {!reports && (
                 <a href="/queue" className={`hbtn keys ${waiting ? 'has' : ''}`} aria-label={`Return keys, ${waiting} waiting`}>🔑 {waiting}</a>
               )}
               <details className="gear">
                 <summary className="hbtn" aria-label="Menu">☰</summary>
                 <div className="gear-menu">
+                  <DemoMenu />
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; goReports(false); setScanMode('type'); setScanning(true); }}>⌨️ Type a plate</button>
                   <button type="button" onClick={(e) => { e.currentTarget.closest('details').open = false; setFind({ q: '', from: null, results: null, busy: false, err: '' }); }}>🔎 Find by name or phone</button>
                   <a href="/queue">🔑 Return keys</a>
@@ -780,7 +786,6 @@ export default function Greeter() {
                   {canDo('settings') && <a href="/settings">Settings</a>}
                   {onDev && <button type="button" onClick={() => { setDeviceRole('counter'); window.location.replace('/counter?device=clover'); }}>Use this device as the counter</button>}
                   {onDev && <button type="button" onClick={() => exitToClover()}>⏏ Exit to Clover home</button>}
-                  <DemoMenu />
                   <AboutLine />
                   {!devAuth.device && <button type="button" onClick={lockNow}>🔒 Lock</button>}
                   <span className="gear-role">{devAuth.device ? 'Clover device · ' : ''}Signed in as {getName() || (role === 'owner' ? 'owner' : 'staff')}{getName() && role !== 'staff' ? ` (${role})` : ''}</span>
