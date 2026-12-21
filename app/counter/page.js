@@ -140,7 +140,14 @@ export default function Counter() {
     const text = String(raw || '').trim();
     if (!text) return;
     const fromCode = orderFromCode(text);
-    if (fromCode) { setQ(''); return open({ orderId: fromCode }); }
+    if (fromCode) {
+      setQ('');
+      // A slip's order: open it (a misread or a deleted ticket falls through to the search)
+      const ok = await api(`/api/tickets/${fromCode}`).then((t) => Boolean(t?.id)).catch(() => false);
+      if (ok) return open({ orderId: fromCode });
+      setErr(`Scanned ticket ${fromCode.slice(-6)} isn't open today. Scan again, or type the plate.`);
+      return;
+    }
     // Short ticket ref printed on the slip (last 6 of the order id)
     const ref = text.toUpperCase().replace(/\s+/g, '');
     const byRef = /^[0-9A-Z]{6}$/.test(ref) && (queue || []).find((t) => String(t.id).toUpperCase().endsWith(ref));
@@ -154,7 +161,7 @@ export default function Counter() {
       const d = await api(`/api/search?q=${encodeURIComponent(text)}`);
       setResults(d.results || []);
     } catch (e) { setErr(e.message); } finally { setBusy(''); }
-  }, [api, open]);
+  }, [api, open, queue]);
 
   // Device scanner (built-in or USB through Clover)
   useEffect(() => { setSideButton('barcode'); }, []);
