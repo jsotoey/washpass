@@ -388,6 +388,17 @@ class CloverBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun printSlip(json: String): Boolean = printSlipWhy(json).isEmpty()
 
+    /** The WashPass screen hands over the print key: start the background printer. */
+    @JavascriptInterface
+    fun setPrintKey(key: String, base: String) {
+        PrintService.prefs(activity).edit().putString("printKey", key).putString("printBase", base.trimEnd('/')).apply()
+        PrintService.start(activity)
+    }
+
+    /** Is the background printer set up? */
+    @JavascriptInterface
+    fun printServiceOn(): Boolean = !PrintService.prefs(activity).getString("printKey", null).isNullOrBlank()
+
     /** Same as printSlip, but returns "" when sent, or why it failed (shown on screen). */
     @JavascriptInterface
     fun printSlipWhy(json: String): String {

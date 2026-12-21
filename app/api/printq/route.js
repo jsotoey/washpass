@@ -1,5 +1,6 @@
 import { ok, fail, staffOnly } from '../../../lib/api';
-import { sget, sset, sqpush, sqtake, storeOn } from '../../../lib/store';
+import { sset, sqpush, sqtake, storeOn } from '../../../lib/store';
+import { slipForDevice } from '../../../lib/slip';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ export async function POST(req) {
   try {
     const { slip, biz } = await req.json();
     if (!slip?.orderId) return ok({ error: 'No slip' });
-    const queued = await sqpush('printq', { slip, biz: biz || null, at: Date.now() });
+    const queued = await sqpush('printq', { slip, biz: biz || null, dev: slipForDevice(slip, biz || 'Car Wash'), at: Date.now() });
     return ok({ queued });
   } catch (e) { return fail(e); }
 }

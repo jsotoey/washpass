@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        PrintService.start(this)
         super.onCreate(savedInstanceState)
         web = WebView(this)
         setContentView(web)
