@@ -13,6 +13,7 @@ import SignaturePad from '../SignaturePad';
 import QRCode from 'qrcode';
 import DayPicker, { dayLabel } from '../DayPicker';
 import useDeviceSignIn from '../useDeviceSignIn';
+import usePrintStation from '../usePrintStation';
 import './counter.css';
 
 // Sandra's screen at the counter. The customer hands over the paper slip:
@@ -78,6 +79,7 @@ export default function Counter() {
     return () => document.removeEventListener('pointerdown', close);
   }, []);
   // Clover devices: signed in as whoever is signed in on the device (no PIN)
+  usePrintStation(api, 'Car Wash');
   const devAuth = useDeviceSignIn(({ token, name, role }) => {
     try { localStorage.setItem('wp_pin', token); localStorage.setItem('wp_role', role); localStorage.setItem('wp_name', name || ''); } catch {}
     setPin(token);

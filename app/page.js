@@ -11,6 +11,7 @@ import { slipForDevice, slipDueLine } from '../lib/slip';
 import DayPicker, { dayLabel } from './DayPicker';
 import { can } from '../lib/perms';
 import useDeviceSignIn from './useDeviceSignIn';
+import usePrintStation from './usePrintStation';
 import { ticketCode, barcodeSvg } from '../lib/barcode';
 
 const money = (c) => '$' + ((c || 0) / 100).toFixed(2);
@@ -268,6 +269,7 @@ export default function Greeter() {
     return () => document.removeEventListener('pointerdown', close);
   }, []);
   // Clover devices: signed in as whoever is signed in on the device (no PIN)
+  usePrintStation(api, biz);
   const devAuth = useDeviceSignIn(({ token, name, role: r }) => {
     setPinStore(token); setNameStore(name); setRoleStore(r); setRole(r);
     lastTap.current = Date.now(); setNeedPin(false); loadTickets();
@@ -594,6 +596,12 @@ export default function Greeter() {
       setSent((x) => (x && x.id === sentId ? { ...x, state: d.printed ? 'printing' : 'noprint', pkg: d.package, due: d.due, printError: d.printError } : x));
       const newSlip = { orderId: d.orderId, plate: d.plate, pkg: [d.package, d.size && d.size !== 'Car' ? d.size : null, d.mats ? `${d.mats} mat${d.mats > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '), due: d.due, tag: d.tag, time: Date.now(), care, note, joinPrice: opts.joinPlan ? (() => { const pl = (info.plans || []).find((x) => x.name === opts.joinPlan); return pl ? money(pl.amount) : null; })() : null, pitch: !opts.joinPlan && cfg.upsellOnSlip !== false && info.status !== 'member' && info.history?.pitch ? info.history.pitch.planName : null, join: opts.joinPlan || null };
       setSlip(newSlip);
+      // Started on a phone or tablet: the Clover device with WashPass open prints the slip
+      if (!devPrint && d.printVia === 'station') {
+        api('/api/printq', { method: 'POST', body: JSON.stringify({ slip: newSlip, biz }) })
+          .then(() => setSent((x) => (x && x.id === sentId ? { ...x, state: 'printing', printNote: 'Printing on the Clover device' } : x)))
+          .catch(() => api(`/api/tickets/${d.orderId}`, { method: 'PUT' }).catch(() => {}));
+      }
       // The device prints its own slip with the ticket barcode for the counter
       if (devPrint) {
         const why = printSlipWhy(slipForDevice(newSlip, biz));
