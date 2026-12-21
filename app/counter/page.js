@@ -9,6 +9,7 @@ import {
 } from '../../lib/native';
 import { useOffline, OfflineBar, localLookup } from '../../lib/offline';
 import AboutLine from '../AboutLine';
+import DemoMenu from '../DemoMenu';
 import SignaturePad from '../SignaturePad';
 import QRCode from 'qrcode';
 import DayPicker, { dayLabel } from '../DayPicker';
@@ -472,6 +473,7 @@ export default function Counter() {
               <a href="/members">Members</a>
               {onDev && <button type="button" onClick={() => { setDeviceRole('greeter'); window.location.replace('/?device=clover'); }}>Use this device as the greeter</button>}
               {onDev && <button type="button" onClick={() => exitToClover()}>⏏ Exit to Clover home</button>}
+                  <DemoMenu />
                   <AboutLine />
               {!devAuth.device && <button type="button" onClick={() => { try { localStorage.removeItem('wp_pin'); } catch {} setPin(''); }}>🔒 Lock</button>}
             </div>
